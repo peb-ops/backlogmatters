@@ -1,38 +1,69 @@
 import type Database from 'better-sqlite3';
-import { computeIssues } from '../../shared/logic';
+import { MOSCOW_LABEL, computeIssues, sizeOf, templateColumns, type ColumnInput } from '../../shared/logic';
 import type {
   Access,
   Board,
+  BoardColumn,
+  BoardDef,
+  BoardFilter,
+  BoardKind,
+  Swimlanes,
   Dependency,
+  Comment,
   Epic,
+  EventField,
+  EventValue,
   Item,
+  ItemEvent,
+  Label,
   Member,
   MemberRole,
   Project,
   Release,
   Role,
+  Status,
   User,
   UserSummary,
 } from '../../shared/types';
 
 const USER = `u.id, u.username, u.display_name AS displayName, u.role, u.disabled, u.created_at AS createdAt`;
 const EPIC = `id, project_id AS projectId, title, description, color, done`;
+// When the item last moved into a done-category status. Migration 8 gave items already done an event, so updated_at is
+// only a fallback.
+const DONE_AT = `CASE WHEN (SELECT s.category FROM statuses s WHERE s.id = items.status_id) = 'done' THEN COALESCE(
+    (SELECT MAX(e.at) FROM item_events e WHERE e.item_id = items.id AND e.field IN ('created', 'status')
+      AND json_extract(e.new_value, '$.category') = 'done' AND COALESCE(json_extract(e.old_value, '$.category'), '') != 'done'),
+    items.updated_at) END`;
+const COMMENTS = `SELECT c.id, c.item_id AS itemId, c.user_id AS userId, u.display_name AS userName, c.body,
+  c.created_at AS createdAt, c.edited_at AS editedAt FROM comments c LEFT JOIN users u ON u.id = c.user_id`;
 const RELEASE = `id, project_id AS projectId, name, start_date AS startDate, end_date AS endDate, capacity, status`;
 const ITEM = `id, project_id AS projectId, number, epic_id AS epicId, release_id AS releaseId, type, title,
-  description, acceptance_criteria AS acceptanceCriteria, status, moscow, urgency, due_date AS dueDate, effort, rank,
-  created_at AS createdAt, updated_at AS updatedAt`;
+  description, acceptance_criteria AS acceptanceCriteria, status_id AS statusId,
+  (SELECT s.category FROM statuses s WHERE s.id = items.status_id) AS category, moscow, urgency, due_date AS dueDate, effort, rank,
+  assignee_id AS assigneeId, assignee_name AS assigneeName, created_at AS createdAt, updated_at AS updatedAt,
+  (SELECT json_group_array(label_id) FROM (SELECT il.label_id FROM item_labels il JOIN labels l ON l.id = il.label_id
+    WHERE il.item_id = items.id ORDER BY lower(l.name))) AS labelIds,
+  ${DONE_AT} AS doneAt,
+  (SELECT COUNT(*) FROM comments c WHERE c.item_id = items.id) AS commentCount`;
+const LABEL = `id, project_id AS projectId, name`;
+
+const STATUS = `id, project_id AS projectId, name, category, position`;
+const DEFAULT_STATUSES = [['New', 'todo'], ['Ready', 'todo'], ['In progress', 'in_progress'], ['Done', 'done']] as const;
 
 const now = () => new Date().toISOString();
 const snake = (s: string) => s.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase());
 const toUser = (r: any): User | undefined => r && { ...r, disabled: !!r.disabled };
 const toEpic = (r: any): Epic => ({ ...r, done: !!r.done });
+const toItem = (r: any): Item => ({ ...r, labelIds: JSON.parse(r.labelIds) });
+const json = (v: string | null) => (v == null ? null : JSON.parse(v));
+const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
 
 export type EpicInput = Partial<Omit<Epic, 'id' | 'projectId'>>;
 export type ReleaseInput = Partial<Omit<Release, 'id' | 'projectId'>>;
 export type ItemInput = Partial<
   Pick<
     Item,
-    'epicId' | 'releaseId' | 'type' | 'title' | 'description' | 'acceptanceCriteria' | 'status' | 'moscow' | 'urgency' | 'dueDate' | 'effort'
+    'epicId' | 'releaseId' | 'type' | 'title' | 'description' | 'acceptanceCriteria' | 'statusId' | 'moscow' | 'urgency' | 'dueDate' | 'effort' | 'assigneeId' | 'assigneeName'
   >
 >;
 
@@ -169,7 +200,8 @@ export class Store {
         `SELECT p.id, p.key, p.name, p.description, p.owner_id AS ownerId, u.display_name AS ownerName,
                 p.archived, p.created_at AS createdAt, m.role AS memberRole,
                 (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id) AS itemCount,
-                (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.status != 'done') AS openCount
+                (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id 
+                  AND NOT EXISTS (SELECT 1 FROM statuses s WHERE s.id = i.status_id AND s.category = 'done')) AS openCount
          FROM projects p
          JOIN users u ON u.id = p.owner_id
          LEFT JOIN project_members m ON m.project_id = p.id AND m.user_id = @uid
@@ -193,8 +225,14 @@ export class Store {
     return !!this.db.prepare('SELECT 1 FROM projects WHERE key = ?').get(key);
   }
 
+  /** New projects start with the default workflow: New, Ready, In progress, Done. */
   createProject(p: { key: string; name: string; description?: string; ownerId: number }): number {
-    return this.insert('projects', { ...p, createdAt: now() });
+    return this.transaction(() => {
+      const id = this.insert('projects', { ...p, createdAt: now() });
+      DEFAULT_STATUSES.forEach(([name, category], position) => this.insert('statuses', { projectId: id, name, category, position }));
+      this.createBoard(id, 'Kanban', 'kanban');
+      return id;
+    });
   }
 
   updateProject(id: number, patch: { name?: string; description?: string; archived?: boolean; ownerId?: number }): void {
@@ -222,6 +260,16 @@ export class Store {
          ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role`,
       )
       .run(projectId, userId, role);
+  }
+
+  /** Owner or member; administrators who are neither do not count. */
+  hasAccess(projectId: number, userId: number): boolean {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM projects p WHERE p.id = @pid AND (p.owner_id = @uid
+           OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = @uid))`,
+      )
+      .get({ pid: projectId, uid: userId });
   }
 
   removeMember(projectId: number, userId: number): void {
@@ -271,18 +319,167 @@ export class Store {
     this.update('releases', id, patch);
   }
 
-  deleteRelease(id: number): void {
-    this.db.prepare('DELETE FROM releases WHERE id = ?').run(id);
+  activeRelease(projectId: number): Release | undefined {
+    return this.db.prepare(`SELECT ${RELEASE} FROM releases WHERE project_id = ? AND status = 'active'`).get(projectId) as Release | undefined;
+  }
+
+  /** Planned → active; the start date becomes today if it was empty. The caller checks no other release is active. */
+  startRelease(id: number): void {
+    const today = now().slice(0, 10);
+    this.db.prepare(`UPDATE releases SET status = 'active', start_date = COALESCE(start_date, ?) WHERE id = ?`).run(today, id);
+  }
+
+  /** Moves the release's unfinished items to `moveTo` (null = backlog) and marks it done. Finished items keep the release. */
+  completeRelease(id: number, moveTo: number | null, userId: number): number {
+    return this.transaction(() => {
+      const open = this.db
+        .prepare(
+          `SELECT i.id FROM items i JOIN statuses s ON s.id = i.status_id WHERE i.release_id = ? AND s.category != 'done'`,
+        )
+        .all(id) as { id: number }[];
+      // One update per item, through the normal item path.
+      for (const { id: itemId } of open) this.updateItem(itemId, { releaseId: moveTo }, userId);
+      this.update('releases', id, { status: 'done' });
+      return open.length;
+    });
+  }
+
+  /** Unschedules the release's items through the item path, so each gets a history event, then deletes it. */
+  deleteRelease(id: number, userId: number): void {
+    this.transaction(() => {
+      for (const { id: itemId } of this.db.prepare('SELECT id FROM items WHERE release_id = ?').all(id) as { id: number }[])
+        this.updateItem(itemId, { releaseId: null }, userId);
+      this.db.prepare('DELETE FROM releases WHERE id = ?').run(id);
+    });
+  }
+
+  // ---- statuses ----
+
+  listStatuses(projectId: number): Status[] {
+    return this.db.prepare(`SELECT ${STATUS} FROM statuses WHERE project_id = ? ORDER BY position, id`).all(projectId) as Status[];
+  }
+
+  getStatus(id: number): Status | undefined {
+    return this.db.prepare(`SELECT ${STATUS} FROM statuses WHERE id = ?`).get(id) as Status | undefined;
+  }
+
+  createStatus(projectId: number, data: Pick<Status, 'name' | 'category'>): number {
+    const { n } = this.db.prepare('SELECT COALESCE(MAX(position) + 1, 0) AS n FROM statuses WHERE project_id = ?').get(projectId) as { n: number };
+    return this.insert('statuses', { ...data, projectId, position: n });
+  }
+
+  updateStatus(id: number, patch: Partial<Pick<Status, 'name' | 'category'>>): void {
+    this.update('statuses', id, patch);
+  }
+
+  /** `ids` must be exactly the project's status ids; the route checks that. */
+  reorderStatuses(ids: number[]): void {
+    this.transaction(() => {
+      const set = this.db.prepare('UPDATE statuses SET position = ? WHERE id = ?');
+      ids.forEach((id, index) => set.run(index, id));
+    });
+  }
+
+  countItemsWithStatus(id: number): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM items WHERE status_id = ?').get(id) as { n: number }).n;
+  }
+
+  /** Moves the status's items to `moveTo`, then deletes it and drops board columns left with no status. */
+  deleteStatus(id: number, moveTo: number | undefined, userId: number): void {
+    this.transaction(() => {
+      if (moveTo != null)
+        for (const { id: itemId } of this.db.prepare('SELECT id FROM items WHERE status_id = ?').all(id) as { id: number }[])
+          this.updateItem(itemId, { statusId: moveTo }, userId);
+      this.db.prepare('DELETE FROM board_column_statuses WHERE status_id = ?').run(id);
+      this.db.prepare('DELETE FROM statuses WHERE id = ?').run(id);
+      // Every saved column has a status, so the only empty ones are those this delete just emptied.
+      this.db
+        .prepare('DELETE FROM board_columns WHERE NOT EXISTS (SELECT 1 FROM board_column_statuses m WHERE m.column_id = board_columns.id)')
+        .run();
+    });
+  }
+
+  // ---- boards ----
+
+  /** Two queries for all boards of a project: the boards, then every column with its statuses. */
+  listBoards(projectId: number): BoardDef[] {
+    const boards = (
+      this.db
+        .prepare(
+          `SELECT id, project_id AS projectId, name, kind, position, filter, swimlanes, cleared_at AS clearedAt
+           FROM boards WHERE project_id = ? ORDER BY position, id`,
+        )
+        .all(projectId) as any[]
+    ).map((b): BoardDef => ({ ...b, filter: JSON.parse(b.filter), columns: [] }));
+    const byId = new Map(boards.map((b) => [b.id, b]));
+    const rows = this.db
+      .prepare(
+        `SELECT c.id, c.board_id AS boardId, c.name, c.position, c.wip_limit AS wipLimit, m.status_id AS statusId
+         FROM board_columns c JOIN boards b ON b.id = c.board_id
+         LEFT JOIN board_column_statuses m ON m.column_id = c.id LEFT JOIN statuses s ON s.id = m.status_id
+         WHERE b.project_id = ? ORDER BY c.position, c.id, s.position, s.id`,
+      )
+      .all(projectId) as any[];
+    const columns = new Map<number, BoardColumn>();
+    for (const { boardId, statusId, ...c } of rows) {
+      if (!columns.has(c.id)) {
+        const column: BoardColumn = { ...c, statusIds: [] };
+        columns.set(c.id, column);
+        byId.get(boardId)!.columns.push(column);
+      }
+      if (statusId != null) columns.get(c.id)!.statusIds.push(statusId);
+    }
+    return boards;
+  }
+
+  createBoard(projectId: number, name: string, kind: BoardKind): number {
+    return this.transaction(() => {
+      const { n } = this.db.prepare('SELECT COALESCE(MAX(position) + 1, 0) AS n FROM boards WHERE project_id = ?').get(projectId) as { n: number };
+      const id = this.insert('boards', { projectId, name, kind, position: n });
+      this.saveColumns(id, templateColumns(kind, this.listStatuses(projectId)));
+      return id;
+    });
+  }
+
+  /** Replaces the board's config. Columns with an `id` are kept (the route checks they belong to this board); the rest are new. */
+  updateBoard(id: number, data: { name: string; columns: (ColumnInput & { id?: number })[]; filter: BoardFilter; swimlanes: Swimlanes }): void {
+    this.transaction(() => {
+      this.update('boards', id, { name: data.name, filter: JSON.stringify(data.filter), swimlanes: data.swimlanes });
+      this.saveColumns(id, data.columns);
+    });
+  }
+
+  private saveColumns(boardId: number, columns: (ColumnInput & { id?: number })[]): void {
+    const kept = columns.map((c) => c.id).filter((id): id is number => id != null);
+    this.db.prepare('DELETE FROM board_column_statuses WHERE board_id = ?').run(boardId);
+    this.db
+      .prepare(`DELETE FROM board_columns WHERE board_id = ? AND id NOT IN (SELECT value FROM json_each(?))`)
+      .run(boardId, JSON.stringify(kept));
+    const map = this.db.prepare('INSERT INTO board_column_statuses (column_id, status_id, board_id) VALUES (?, ?, ?)');
+    columns.forEach(({ id, name, wipLimit, statusIds }, position) => {
+      const columnId = id ?? this.insert('board_columns', { boardId, name, position, wipLimit });
+      if (id != null) this.update('board_columns', id, { name, position, wipLimit });
+      for (const statusId of statusIds) map.run(columnId, statusId, boardId);
+    });
+  }
+
+  clearBoard(id: number, at = now()): void {
+    this.update('boards', id, { clearedAt: at });
+  }
+
+  deleteBoard(id: number): void {
+    this.db.prepare('DELETE FROM boards WHERE id = ?').run(id);
   }
 
   // ---- items ----
 
   listItems(projectId: number): Item[] {
-    return this.db.prepare(`SELECT ${ITEM} FROM items WHERE project_id = ? ORDER BY rank, id`).all(projectId) as Item[];
+    return this.db.prepare(`SELECT ${ITEM} FROM items WHERE project_id = ? ORDER BY rank, id`).all(projectId).map(toItem);
   }
 
   getItem(id: number): Item | undefined {
-    return this.db.prepare(`SELECT ${ITEM} FROM items WHERE id = ?`).get(id) as Item | undefined;
+    const row = this.db.prepare(`SELECT ${ITEM} FROM items WHERE id = ?`).get(id);
+    return row ? toItem(row) : undefined;
   }
 
   /** New items take the next number in the project and go to the bottom of the ranking. */
@@ -294,12 +491,133 @@ export class Store {
         .prepare('SELECT COALESCE(MAX(rank), -1) + 1 AS r FROM items WHERE project_id = ?')
         .get(projectId) as { r: number };
       const at = now();
-      return this.insert('items', { ...data, projectId, number: n, rank: r, createdBy, createdAt: at, updatedAt: at });
+      const statusId = data.statusId ?? this.listStatuses(projectId).find((s) => s.category === 'todo')!.id;
+      const id = this.insert('items', { ...data, statusId, projectId, number: n, rank: r, createdBy, createdAt: at, updatedAt: at });
+      this.recordEvent(id, createdBy ?? null, at, 'created', null, this.statusValue(statusId));
+      return id;
     });
   }
 
-  updateItem(id: number, patch: ItemInput): void {
-    this.update('items', id, { ...patch, updatedAt: now() });
+  /** Writes only the fields that differ and records a history event for each tracked one. A no-op patch changes nothing. */
+  updateItem(id: number, patch: ItemInput, userId: number): void {
+    this.transaction(() => {
+      const old = this.getItem(id)!;
+      const changed = (Object.keys(patch) as (keyof ItemInput)[]).filter((k) => patch[k] !== undefined && !same(patch[k], old[k]));
+      if (!changed.length) return;
+      const next = { ...old, ...patch };
+      const at = now();
+      const event = (field: EventField, value: (i: Item) => EventValue | null) => this.recordEvent(id, userId, at, field, value(old), value(next));
+      if (changed.includes('statusId')) event('status', (i) => this.statusValue(i.statusId));
+      if (changed.includes('assigneeId') || changed.includes('assigneeName'))
+        event('assignee', (i) => (i.assigneeName ? { ...(i.assigneeId != null && { id: i.assigneeId }), text: i.assigneeName } : null));
+      if (changed.includes('releaseId'))
+        event('release', (i) => (i.releaseId == null ? null : { id: i.releaseId, text: this.getRelease(i.releaseId)?.name ?? '' }));
+      if (changed.includes('moscow')) event('moscow', (i) => (i.moscow ? { text: MOSCOW_LABEL[i.moscow] } : null));
+      if (changed.includes('effort')) event('size', (i) => (i.effort == null ? null : { text: sizeOf(i.effort)!.name, points: i.effort }));
+      if (changed.includes('title')) event('title', (i) => ({ text: i.title }));
+      this.update('items', id, { ...Object.fromEntries(changed.map((k) => [k, patch[k]])), updatedAt: at });
+    });
+  }
+
+  private statusValue(statusId: number): EventValue {
+    const s = this.getStatus(statusId)!;
+    return { id: s.id, text: s.name, category: s.category };
+  }
+
+  private recordEvent(itemId: number, userId: number | null, at: string, field: EventField, oldValue: EventValue | null, newValue: EventValue | null): void {
+    this.insert('item_events', {
+      itemId,
+      userId,
+      at,
+      field,
+      oldValue: oldValue && JSON.stringify(oldValue),
+      newValue: newValue && JSON.stringify(newValue),
+    });
+  }
+
+  // ---- comments ----
+
+  /** Oldest first. */
+  listComments(itemId: number): Comment[] {
+    return this.db.prepare(`${COMMENTS} WHERE c.item_id = ? ORDER BY c.created_at, c.id`).all(itemId) as Comment[];
+  }
+
+  listProjectComments(projectId: number): Comment[] {
+    return this.db
+      .prepare(`${COMMENTS} WHERE c.item_id IN (SELECT id FROM items WHERE project_id = ?) ORDER BY c.created_at, c.id`)
+      .all(projectId) as Comment[];
+  }
+
+  /** Import only: adds comments with their original dates, and replaces the item's history with the given events. */
+  importHistory(
+    itemId: number,
+    comments: Pick<Comment, 'userId' | 'body' | 'createdAt' | 'editedAt'>[],
+    events: Pick<ItemEvent, 'userId' | 'at' | 'field' | 'oldValue' | 'newValue'>[],
+  ): void {
+    for (const c of comments) this.insert('comments', { itemId, ...c });
+    if (!events.length) return;
+    this.db.prepare('DELETE FROM item_events WHERE item_id = ?').run(itemId);
+    for (const e of events) this.recordEvent(itemId, e.userId, e.at, e.field, e.oldValue, e.newValue);
+  }
+
+  getComment(id: number): Comment | undefined {
+    const row = this.db.prepare('SELECT item_id AS itemId FROM comments WHERE id = ?').get(id) as { itemId: number } | undefined;
+    return row && this.listComments(row.itemId).find((c) => c.id === id);
+  }
+
+  createComment(itemId: number, userId: number, body: string): number {
+    return this.insert('comments', { itemId, userId, body, createdAt: now() });
+  }
+
+  updateComment(id: number, body: string): void {
+    this.update('comments', id, { body, editedAt: now() });
+  }
+
+  deleteComment(id: number): void {
+    this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
+  }
+
+  /** Status, release, size and created events of the items now in the release or ever moved in or out of it. */
+  listReleaseEvents(releaseId: number): ItemEvent[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT id, item_id AS itemId, user_id AS userId, NULL AS userName, at, field, old_value AS oldValue, new_value AS newValue
+           FROM item_events WHERE field IN ('created', 'status', 'release', 'size') AND item_id IN (
+             SELECT id FROM items WHERE release_id = @r
+             UNION SELECT item_id FROM item_events WHERE field = 'release'
+               AND (json_extract(old_value, '$.id') = @r OR json_extract(new_value, '$.id') = @r))
+           ORDER BY at, id`,
+        )
+        .all({ r: releaseId }) as any[]
+    ).map((e) => ({ ...e, oldValue: json(e.oldValue), newValue: json(e.newValue) }));
+  }
+
+  /** Oldest first. */
+  listProjectEvents(projectId: number): ItemEvent[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT e.id, e.item_id AS itemId, e.user_id AS userId, u.display_name AS userName, e.at, e.field,
+                  e.old_value AS oldValue, e.new_value AS newValue
+           FROM item_events e LEFT JOIN users u ON u.id = e.user_id
+           WHERE e.item_id IN (SELECT id FROM items WHERE project_id = ?) ORDER BY e.at, e.id`,
+        )
+        .all(projectId) as any[]
+    ).map((e) => ({ ...e, oldValue: json(e.oldValue), newValue: json(e.newValue) }));
+  }
+
+  /** Newest first. */
+  listEvents(itemId: number): ItemEvent[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT e.id, e.item_id AS itemId, e.user_id AS userId, u.display_name AS userName, e.at, e.field,
+                  e.old_value AS oldValue, e.new_value AS newValue
+           FROM item_events e LEFT JOIN users u ON u.id = e.user_id WHERE e.item_id = ? ORDER BY e.at DESC, e.id DESC`,
+        )
+        .all(itemId) as any[]
+    ).map((e) => ({ ...e, oldValue: json(e.oldValue), newValue: json(e.newValue) }));
   }
 
   deleteItem(id: number): void {
@@ -317,6 +635,49 @@ export class Store {
       const set = this.db.prepare('UPDATE items SET rank = ? WHERE id = ?');
       order.forEach((id, index) => set.run(index, id));
     });
+  }
+
+  // ---- labels ----
+
+  listLabels(projectId: number): Label[] {
+    return this.db.prepare(`SELECT ${LABEL} FROM labels WHERE project_id = ? ORDER BY lower(name), id`).all(projectId) as Label[];
+  }
+
+  getLabel(id: number): Label | undefined {
+    return this.db.prepare(`SELECT ${LABEL} FROM labels WHERE id = ?`).get(id) as Label | undefined;
+  }
+
+  /** The label with this name (ignoring case), created if missing. */
+  labelId(projectId: number, name: string): number {
+    return this.findLabel(projectId, name)?.id ?? this.insert('labels', { projectId, name });
+  }
+
+  private findLabel(projectId: number, name: string): Label | undefined {
+    return this.db.prepare(`SELECT ${LABEL} FROM labels WHERE project_id = ? AND lower(name) = lower(?)`).get(projectId, name) as Label | undefined;
+  }
+
+  /** Replaces the item's labels; unknown names become new labels. Names must already be trimmed and unique ignoring case. */
+  setItemLabels(projectId: number, itemId: number, names: string[]): void {
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM item_labels WHERE item_id = ?').run(itemId);
+      const link = this.db.prepare('INSERT INTO item_labels (item_id, label_id) VALUES (?, ?)');
+      for (const name of names) link.run(itemId, this.labelId(projectId, name));
+    });
+  }
+
+  /** Renaming onto another label's name merges the two: its items move to that label. */
+  renameLabel(id: number, name: string): void {
+    this.transaction(() => {
+      const label = this.getLabel(id)!;
+      const other = this.findLabel(label.projectId, name);
+      if (!other || other.id === id) return this.update('labels', id, { name });
+      this.db.prepare('INSERT OR IGNORE INTO item_labels (item_id, label_id) SELECT item_id, ? FROM item_labels WHERE label_id = ?').run(other.id, id);
+      this.db.prepare('DELETE FROM labels WHERE id = ?').run(id);
+    });
+  }
+
+  deleteLabel(id: number): void {
+    this.db.prepare('DELETE FROM labels WHERE id = ?').run(id);
   }
 
   // ---- dependencies ----
@@ -348,6 +709,9 @@ export class Store {
       project,
       epics: this.listEpics(project.id),
       releases,
+      statuses: this.listStatuses(project.id),
+      boards: this.listBoards(project.id),
+      labels: this.listLabels(project.id),
       items,
       dependencies,
       members: this.listMembers(project.id),

@@ -3,10 +3,10 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { MOSCOW, MOSCOW_LABEL, URGENCY_LABEL, bySuggestion, effectiveUrgency, score, sizeOf } from '../../../shared/logic';
-import type { Item, ItemStatus, ItemType } from '../../../shared/types';
+import type { Item, ItemType } from '../../../shared/types';
 import { api } from '../api';
-import { STATUS_LABEL, TYPE_LABEL, type ProjectCtx } from '../board';
-import { MoscowChip, ScoringHelp } from '../ui';
+import { TYPE_LABEL, type ProjectCtx } from '../board';
+import { Avatar, LabelChips, MoscowChip, ScoringHelp } from '../ui';
 
 export function Backlog({ ctx }: { ctx: ProjectCtx }) {
   const { board, canEdit } = ctx;
@@ -24,7 +24,7 @@ export function Backlog({ ctx }: { ctx: ProjectCtx }) {
     const q = search.trim().toLowerCase();
     const list = ranked.filter(
       (i) =>
-        (showDone || i.status !== 'done') &&
+        (showDone || i.category !== 'done') &&
         (epic === 'all' || (epic === 'none' ? i.epicId == null : i.epicId === Number(epic))) &&
         (moscow === 'all' || (moscow === 'none' ? i.moscow == null : i.moscow === moscow)) &&
         (!q || i.title.toLowerCase().includes(q) || ctx.itemKey(i).toLowerCase().includes(q)),
@@ -139,7 +139,7 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
   const urgency = effectiveUrgency(item);
 
   return (
-    <li ref={sortable.setNodeRef} style={style} className={`row ${item.status === 'done' ? 'done' : ''} ${sortable.isDragging ? 'dragging' : ''}`}>
+    <li ref={sortable.setNodeRef} style={style} className={`row ${item.category === 'done' ? 'done' : ''} ${sortable.isDragging ? 'dragging' : ''}`}>
       {props.draggable ? (
         <button className="handle" aria-label={`Reorder ${item.title}`} {...sortable.attributes} {...sortable.listeners}>
           ⠿
@@ -173,6 +173,8 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
           {URGENCY_LABEL[urgency]}
         </span>
       )}
+      <LabelChips ids={item.labelIds} labels={ctx.board.labels} />
+      {item.assigneeName && <Avatar name={item.assigneeName} />}
       <span className="num" title={size ? `Size ${size.name}: ${size.about} (${item.effort} points)` : 'No size yet'}>
         {size?.name ?? '–'}
       </span>
@@ -181,18 +183,18 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
       </span>
       {ctx.canEdit ? (
         <select
-          value={item.status}
+          value={item.statusId}
           aria-label="Status"
-          onChange={(e) => ctx.run(() => api('PATCH', `/items/${item.id}`, { status: e.target.value as ItemStatus }))}
+          onChange={(e) => ctx.run(() => api('PATCH', `/items/${item.id}`, { statusId: Number(e.target.value) }))}
         >
-          {Object.entries(STATUS_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
+          {ctx.board.statuses.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
             </option>
           ))}
         </select>
       ) : (
-        <span className="chip">{STATUS_LABEL[item.status]}</span>
+        <span className="chip">{ctx.board.statuses.find((s) => s.id === item.statusId)?.name}</span>
       )}
       <button className="ghost" title="Move to top" aria-label="Move to top" onClick={props.onTop} style={{ visibility: props.onTop ? 'visible' : 'hidden' }}>
         ⤒

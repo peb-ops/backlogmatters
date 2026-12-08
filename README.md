@@ -1,6 +1,6 @@
 # BacklogMatters
 
-Local-first product backlog management for project managers. It organizes backlogs; it does not replace Jira or Trello.
+Local-first backlog management for small teams: plan the work in a ranked backlog, then run it on Scrum or Kanban boards.
 
 - **Structure:** projects, each with epics and stories, tasks and bugs.
 - **Prioritization:** drag-to-rank, plus a suggested order from MoSCoW (Must, Should, Could, Won't), urgency (which rises as a due date
@@ -9,9 +9,25 @@ Local-first product backlog management for project managers. It organizes backlo
 - **Planning:** releases or sprints with capacity against estimated points, and a warning when must-haves exceed 60% of capacity.
 - **Dependencies:** blocked-by links, with warnings when rank or release order contradicts them.
 - **Grooming health:** flags unestimated, stale, duplicate and incomplete items.
-- **Import / export:** CSV (including Jira and Trello column names) and a full-fidelity JSON file.
+- **Boards:** see below.
+- **Import / export:** CSV (including Jira and Trello column names, assignee and labels) and a full-fidelity JSON file with
+  statuses, boards, labels, comments and history.
 - **Backup:** download the whole database as one file, from the Projects page (or the administration page when accounts are on).
 - **Accounts (optional, off by default):** administrator, manager and viewer roles, per-project sharing, and an administration page.
+
+## Boards
+
+The **Board** tab runs the work the backlog plans.
+
+- **Workflow:** each project has its own statuses (Settings → Workflow), each in a to-do, in-progress or done category.
+- **Scrum and Kanban boards:** several per project. Columns map to one or more statuses, with optional WIP limits. Dragging a
+  card changes its status; the card order is the backlog rank.
+- **Sprints:** a Scrum board shows the active sprint (a release you start), with Start sprint, Complete sprint (unfinished items
+  move to the next planned release or the backlog) and a burndown chart. Completed sprints keep their burndown on the Plan tab.
+- **Kanban:** Clear done hides finished cards from that board; they stay in the backlog.
+- **Filters and swimlanes:** a saved filter per board (type, epic, assignee, label, MoSCoW), quick filters (search, only mine,
+  only bugs), and lanes by epic, assignee, type or MoSCoW.
+- **Collaboration:** assignees, labels, comments, and an activity history on every item.
 
 ## Quick start
 

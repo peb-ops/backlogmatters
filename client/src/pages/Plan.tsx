@@ -4,13 +4,14 @@ import { api } from '../api';
 import { points, type ProjectCtx } from '../board';
 import { MOSCOW, MOSCOW_LABEL, MUST_SHARE_LIMIT, sizeOf } from '../../../shared/logic';
 import { Field, Modal, MoscowChip, toNumber } from '../ui';
+import { BurndownDialog } from '../Burndown';
 
 const STATUS: Record<ReleaseStatus, string> = { planned: 'Planned', active: 'Active', done: 'Done' };
 
 export function Plan({ ctx }: { ctx: ProjectCtx }) {
   const { board, canEdit } = ctx;
   const [editing, setEditing] = useState<Release | 'new' | null>(null);
-  const unscheduled = board.items.filter((i) => i.releaseId == null && i.status !== 'done');
+  const unscheduled = board.items.filter((i) => i.releaseId == null && i.category !== 'done');
 
   return (
     <>
@@ -35,6 +36,7 @@ export function Plan({ ctx }: { ctx: ProjectCtx }) {
 
 function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?: Release; onEdit?: () => void }) {
   const { ctx, release, items } = props;
+  const [chart, setChart] = useState(false);
   const used = points(items);
   const unestimated = items.filter((i) => i.effort == null).length;
   const over = release?.capacity != null && used > release.capacity;
@@ -47,12 +49,18 @@ function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?
       <header>
         <h2>{props.title}</h2>
         {release && <span className="chip">{STATUS[release.status]}</span>}
+        {release && release.status !== 'planned' && (
+          <button className="ghost" onClick={() => setChart(true)}>
+            Burndown
+          </button>
+        )}
         {props.onEdit && (
           <button className="ghost" onClick={props.onEdit}>
             Edit
           </button>
         )}
       </header>
+      {chart && release && <BurndownDialog ctx={ctx} release={release} onClose={() => setChart(false)} />}
       {release && (release.startDate || release.endDate) && (
         <p className="meta">
           {release.startDate ?? '…'} to {release.endDate ?? '…'}
@@ -80,7 +88,7 @@ function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?
       {items.length === 0 && <p className="muted">No items.</p>}
       <ul className="plain">
         {items.map((item) => (
-          <li key={item.id} className={item.status === 'done' ? 'done' : ''}>
+          <li key={item.id} className={item.category === 'done' ? 'done' : ''}>
             <MoscowChip moscow={item.moscow} />
             <button className="link title" onClick={() => ctx.open(item.id)}>
               <span className="muted">{ctx.itemKey(item)}</span> {item.title}

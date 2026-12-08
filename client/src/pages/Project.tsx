@@ -3,6 +3,7 @@ import type { Board, User } from '../../../shared/types';
 import { api } from '../api';
 import { indexBoard, type ProjectCtx } from '../board';
 import { Backlog } from './Backlog';
+import { BoardView } from './BoardView';
 import { Epics } from './Epics';
 import { Health } from './Health';
 import { ItemDialog } from './ItemDialog';
@@ -11,10 +12,11 @@ import { Plan } from './Plan';
 import { Settings } from './Settings';
 
 const TABS = [
+  ['board', 'Board'],
   ['backlog', 'Backlog'],
-  ['map', 'Map'],
-  ['plan', 'Plan'],
   ['epics', 'Epics'],
+  ['plan', 'Plan'],
+  ['map', 'Priority map'],
   ['health', 'Health'],
   ['settings', 'Settings'],
 ] as const;
@@ -84,7 +86,9 @@ export function ProjectPage({ id, tab, user, accounts }: { id: number; tab: stri
           </a>
         ))}
       </div>
-      {tab === 'map' ? (
+      {tab === 'board' ? (
+        <BoardView ctx={ctx} />
+      ) : tab === 'map' ? (
         <PriorityMap ctx={ctx} />
       ) : tab === 'plan' ? (
         <Plan ctx={ctx} />

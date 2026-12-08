@@ -1,16 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { MOSCOW, MOSCOW_ABOUT, MOSCOW_LABEL, SIZES, URGENCIES, URGENCY_ABOUT, URGENCY_LABEL, effectiveUrgency, score, sizeOf } from '../../../shared/logic';
-import type { Item, ItemStatus, ItemType } from '../../../shared/types';
+import type { Item, ItemType } from '../../../shared/types';
 import { api } from '../api';
-import { STATUS_LABEL, TYPE_LABEL, type ProjectCtx } from '../board';
-import { Choice, Field, Modal, ScoringHelp, toNumber } from '../ui';
+import { TYPE_LABEL, type ProjectCtx } from '../board';
+import { Choice, Field, Modal, ScoringHelp, TokenInput, toNumber } from '../ui';
+import { Activity } from './Activity';
 
 export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item; onClose: () => void }) {
   const { board, canEdit } = ctx;
+  const [tab, setTab] = useState<'details' | 'activity'>('details');
   const [form, setForm] = useState({
     title: item.title,
     type: item.type,
-    status: item.status,
+    statusId: item.statusId,
     epicId: item.epicId,
     releaseId: item.releaseId,
     moscow: item.moscow,
@@ -21,6 +23,14 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
     acceptanceCriteria: item.acceptanceCriteria,
   });
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  // The server takes an id when accounts are on and a typed name when they are off.
+  const [assigneeId, setAssigneeId] = useState(item.assigneeId);
+  const [assigneeName, setAssigneeName] = useState(item.assigneeName ?? '');
+  const people = [{ id: board.project.ownerId, displayName: board.project.ownerName }, ...board.members];
+  // Keep a former member selectable so saving does not drop them.
+  if (item.assigneeId != null && !people.some((p) => p.id === item.assigneeId)) people.push({ id: item.assigneeId, displayName: item.assigneeName ?? '' });
+  const [labels, setLabels] = useState(() => item.labelIds.map((id) => board.labels.find((l) => l.id === id)!.name));
+  const usedNames = [...new Set(board.items.map((i) => i.assigneeName).filter((n): n is string => !!n))].sort();
 
   const blockers = board.dependencies.filter((d) => d.blockedId === item.id).map((d) => board.items.find((i) => i.id === d.blockerId)!);
   const blocking = board.dependencies.filter((d) => d.blockerId === item.id).map((d) => board.items.find((i) => i.id === d.blockedId)!);
@@ -36,7 +46,10 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (await ctx.run(() => api('PATCH', `/items/${item.id}`, form))) onClose();
+    // Only when changed: re-sending a former member's id would be refused.
+    const name = assigneeName.trim() || null;
+    const assignee = ctx.accounts ? (assigneeId !== item.assigneeId ? { assigneeId } : {}) : name !== item.assigneeName ? { assigneeName: name } : {};
+    if (await ctx.run(() => api('PATCH', `/items/${item.id}`, { ...form, ...assignee, labels }))) onClose();
   };
   const remove = async () => {
     if (confirm(`Delete ${ctx.itemKey(item)}? This cannot be undone.`) && (await ctx.run(() => api('DELETE', `/items/${item.id}`)))) onClose();
@@ -44,7 +57,23 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
 
   return (
     <Modal title={ctx.itemKey(item)} onClose={onClose}>
-      <form onSubmit={save}>
+      <nav className="tabs" role="tablist">
+        {(['details', 'activity'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            className={tab === t ? 'active' : ''}
+            onClick={() => setTab(t)}
+          >
+            {t === 'details' ? 'Details' : 'Activity & comments'}
+          </button>
+        ))}
+      </nav>
+      {tab === 'activity' && <Activity ctx={ctx} itemId={item.id} />}
+      {/* Kept mounted while on Activity so unsaved edits survive switching tabs. */}
+      <form onSubmit={save} hidden={tab !== 'details'}>
         <fieldset disabled={!canEdit}>
           <Field label="Title">
             <input required maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
@@ -60,13 +89,34 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
               </select>
             </Field>
             <Field label="Status">
-              <select value={form.status} onChange={(e) => set({ status: e.target.value as ItemStatus })}>
-                {Object.entries(STATUS_LABEL).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
+              <select value={form.statusId} onChange={(e) => set({ statusId: Number(e.target.value) })}>
+                {board.statuses.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
                   </option>
                 ))}
               </select>
+            </Field>
+            <Field label="Assignee">
+              {ctx.accounts ? (
+                <select value={assigneeId ?? ''} onChange={(e) => setAssigneeId(toNumber(e.target.value))}>
+                  <option value="">Unassigned</option>
+                  {people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.displayName}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <>
+                  <input list="assignee-names" maxLength={60} placeholder="Unassigned" value={assigneeName} onChange={(e) => setAssigneeName(e.target.value)} />
+                  <datalist id="assignee-names">
+                    {usedNames.map((n) => (
+                      <option key={n} value={n} />
+                    ))}
+                  </datalist>
+                </>
+              )}
             </Field>
             <Field label="Epic">
               <select value={form.epicId ?? ''} onChange={(e) => set({ epicId: toNumber(e.target.value) })}>
@@ -89,6 +139,9 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
               </select>
             </Field>
           </div>
+          <Field label="Labels">
+            <TokenInput label="Labels" values={labels} suggestions={board.labels.map((l) => l.name)} onChange={setLabels} max={10} />
+          </Field>
           <Choice
             label="Priority: how much does the release need this?"
             value={form.moscow}
@@ -132,7 +185,7 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
         <ul className="plain">
           {blockers.map((b) => (
             <li key={b.id}>
-              <span className={b.status === 'done' ? 'struck' : ''}>
+              <span className={b.category === 'done' ? 'struck' : ''}>
                 {ctx.itemKey(b)} {b.title}
               </span>
               {canEdit && (

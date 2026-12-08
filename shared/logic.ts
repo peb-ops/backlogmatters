@@ -1,10 +1,11 @@
-import type { Dependency, Issue, Item, Moscow, Release, Urgency } from './types';
+import type { BoardColumn, BoardFilter, BoardKind, Epic, ItemEvent, ItemType, StatusCategory, Swimlanes, Dependency, Issue, Item, Moscow, Release, Status, Urgency } from './types';
 
 export const STALE_DAYS = 30;
 /** MoSCoW guideline: keep must-haves to about 60% of capacity so there is room for surprises. */
 export const MUST_SHARE_LIMIT = 0.6;
 
 export const MOSCOW: Moscow[] = ['must', 'should', 'could', 'wont'];
+export const TYPE_LABEL: Record<ItemType, string> = { story: 'Story', task: 'Task', bug: 'Bug' };
 export const MOSCOW_LABEL: Record<Moscow, string> = { must: 'Must', should: 'Should', could: 'Could', wont: "Won't" };
 export const MOSCOW_ABOUT: Record<Moscow, string> = {
   must: 'The release fails without it',
@@ -36,6 +37,106 @@ export const SIZES: Size[] = [
   { name: 'L', points: 5, about: 'A couple of weeks' },
   { name: 'XL', points: 8, about: 'A month or more; consider splitting it' },
 ];
+
+export type ColumnInput = Pick<BoardColumn, 'name' | 'wipLimit' | 'statusIds'>;
+
+/** Columns for a new board. Kanban: one per status. Scrum: one per category. Columns with no statuses are left out. */
+export function templateColumns(kind: BoardKind, statuses: Pick<Status, 'id' | 'name' | 'category' | 'position'>[]): ColumnInput[] {
+  const ordered = [...statuses].sort((a, b) => a.position - b.position);
+  if (kind === 'kanban') return ordered.map((s) => ({ name: s.name, wipLimit: null, statusIds: [s.id] }));
+  return (
+    [
+      ['To do', 'todo'],
+      ['In progress', 'in_progress'],
+      ['Done', 'done'],
+    ] as const
+  )
+    .map(([name, category]) => ({ name, wipLimit: null, statusIds: ordered.filter((s) => s.category === category).map((s) => s.id) }))
+    .filter((c) => c.statusIds.length > 0);
+}
+
+/** Saved board filter: a missing or empty field matches everything; AND across fields, OR within one. `null` means "not set". */
+export function matchesFilter(item: Pick<Item, 'type' | 'epicId' | 'assigneeName' | 'moscow' | 'labelIds'>, f: BoardFilter): boolean {
+  const ok = <T>(allowed: T[] | undefined, value: T) => !allowed?.length || allowed.includes(value);
+  return (
+    ok(f.types, item.type) &&
+    ok(f.epicIds, item.epicId) &&
+    ok(f.assignees, item.assigneeName) &&
+    ok(f.moscow, item.moscow) &&
+    (!f.labelIds?.length || item.labelIds.some((id) => f.labelIds!.includes(id)))
+  );
+}
+
+export type LaneFields = Pick<Item, 'epicId' | 'type' | 'moscow' | 'assigneeId' | 'assigneeName'>;
+
+/** A swimlane. `patch` is the item change that moves a card into it; null when cards cannot be moved in. */
+export interface Lane {
+  key: string;
+  name: string;
+  patch: Partial<LaneFields> | null;
+}
+
+/** Which lane an item belongs to. With accounts on, assignee lanes are by user; otherwise by the typed name. */
+export function laneKey(item: LaneFields, by: Swimlanes, accounts: boolean): string {
+  if (by === 'epic') return item.epicId == null ? 'none' : String(item.epicId);
+  if (by === 'type') return item.type;
+  if (by === 'moscow') return item.moscow ?? 'none';
+  if (by === 'assignee') return accounts && item.assigneeId != null ? `u${item.assigneeId}` : item.assigneeName ? `n${item.assigneeName}` : 'none';
+  return '';
+}
+
+/** The lanes that have at least one of `items`, in display order; the "not set" lane goes last. */
+export function buildLanes(by: Swimlanes, items: LaneFields[], epics: Pick<Epic, 'id' | 'title'>[], accounts: boolean): Lane[] {
+  if (by === 'none') return [{ key: '', name: '', patch: {} }];
+  let all: Lane[];
+  if (by === 'epic') all = [...epics.map((e) => ({ key: String(e.id), name: e.title, patch: { epicId: e.id } })), { key: 'none', name: 'No epic', patch: { epicId: null } }];
+  else if (by === 'type') all = (Object.keys(TYPE_LABEL) as ItemType[]).map((t) => ({ key: t, name: TYPE_LABEL[t], patch: { type: t } }));
+  else if (by === 'moscow') all = [...MOSCOW.map((m) => ({ key: m, name: MOSCOW_LABEL[m], patch: { moscow: m } })), { key: 'none', name: 'Not set', patch: { moscow: null } }];
+  else {
+    const people = new Map<string, Lane>();
+    for (const i of items) {
+      const key = laneKey(i, by, accounts);
+      if (key === 'none' || people.has(key)) continue;
+      // A name without a user (typed while accounts were off) cannot be assigned again with accounts on.
+      const patch = !accounts ? { assigneeName: i.assigneeName } : key.startsWith('u') ? { assigneeId: i.assigneeId } : null;
+      people.set(key, { key, name: i.assigneeName ?? '', patch });
+    }
+    all = [...[...people.values()].sort((a, b) => a.name.localeCompare(b.name)), { key: 'none', name: 'Unassigned', patch: accounts ? { assigneeId: null } : { assigneeName: null } }];
+  }
+  const used = new Set(items.map((i) => laneKey(i, by, accounts)));
+  return all.filter((l) => used.has(l.key));
+}
+
+/** Items per column id, in the given (rank) order. Items whose status is in no column are left out. */
+export function groupByColumn<T extends Pick<Item, 'statusId'>>(columns: Pick<BoardColumn, 'id' | 'statusIds'>[], items: T[]): Map<number, T[]> {
+  const columnOf = new Map<number, number>();
+  for (const c of columns) for (const s of c.statusIds) columnOf.set(s, c.id);
+  const groups = new Map(columns.map((c) => [c.id, [] as T[]]));
+  for (const item of items) {
+    const column = columnOf.get(item.statusId);
+    if (column != null) groups.get(column)!.push(item);
+  }
+  return groups;
+}
+
+/** Status an item gets when dropped on a column: kept if already in it, else the column's first status by workflow position. */
+export function statusOnDrop(column: Pick<BoardColumn, 'statusIds'>, statuses: Pick<Status, 'id' | 'position'>[], currentStatusId: number): number {
+  if (column.statusIds.includes(currentStatusId)) return currentStatusId;
+  return statuses.filter((s) => column.statusIds.includes(s.id)).sort((a, b) => a.position - b.position)[0].id;
+}
+
+/**
+ * Full backlog order after moving `itemId` next to `targetId` (before it, or after it when `after`).
+ * Without a target the item keeps its place.
+ */
+export function moveInRanking(ranking: number[], itemId: number, targetId: number | null, after: boolean): number[] {
+  if (targetId == null || targetId === itemId) return ranking;
+  const rest = ranking.filter((id) => id !== itemId);
+  const at = rest.indexOf(targetId);
+  if (at < 0) return ranking;
+  rest.splice(after ? at + 1 : at, 0, itemId);
+  return rest;
+}
 
 /** The size whose points are closest from above, so imported estimates such as 13 points show as XL. */
 export function sizeOf(points: number | null): Size | null {
@@ -113,7 +214,7 @@ export function computeIssues(
   now = Date.now(),
 ): Issue[] {
   const issues: Issue[] = [];
-  const open = items.filter((i) => i.status !== 'done');
+  const open = items.filter((i) => i.category !== 'done');
 
   const today = new Date(now).toISOString().slice(0, 10);
   for (const i of open) {
@@ -150,7 +251,7 @@ export function computeIssues(
   for (const d of deps) {
     const blocker = byId.get(d.blockerId);
     const blocked = byId.get(d.blockedId);
-    if (!blocker || !blocked || blocker.status === 'done' || blocked.status === 'done') continue;
+    if (!blocker || !blocked || blocker.category === 'done' || blocked.category === 'done') continue;
     if (blocked.rank < blocker.rank)
       issues.push({ itemId: blocked.id, kind: 'dep_order', detail: `Ranked above #${blocker.number}, which blocks it` });
     const blockedRelease = blocked.releaseId == null ? undefined : releaseById.get(blocked.releaseId);
@@ -176,4 +277,78 @@ export function computeIssues(
     }
   }
   return issues;
+}
+
+export interface BurndownPoint {
+  /** The point is the end of this day; the first point (the day before the start date) is the sprint's starting total. */
+  date: string;
+  /** Null for days after today. */
+  remaining: number | null;
+  ideal: number;
+}
+
+/** A date as YYYY-MM-DD in the browser's (or server's) time zone. */
+export const localDay = (iso: string | number | Date) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const addDays = (day: string, n: number) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+type ItemState = { exists: boolean; releaseId: number | null; category: StatusCategory | undefined; effort: number | null };
+
+/**
+ * Remaining points at the end of each sprint day, rebuilt by undoing history newer than that day from each item's current
+ * state. Items with no history keep their current state. Returns null when the release has no dates.
+ */
+export function burndown(
+  release: Pick<Release, 'id' | 'startDate' | 'endDate'>,
+  items: Pick<Item, 'id' | 'releaseId' | 'category' | 'effort'>[],
+  events: Pick<ItemEvent, 'itemId' | 'at' | 'field' | 'oldValue' | 'newValue'>[],
+  today: string,
+  dayOf: (iso: string) => string = localDay,
+): BurndownPoint[] | null {
+  const { startDate, endDate } = release;
+  if (!startDate || !endDate || endDate < startDate) return null;
+  const byItem = new Map<number, { day: string; e: (typeof events)[number] }[]>();
+  for (const e of events) byItem.set(e.itemId, [...(byItem.get(e.itemId) ?? []), { day: dayOf(e.at), e }]);
+  for (const list of byItem.values()) list.sort((a, b) => b.e.at.localeCompare(a.e.at));
+
+  const state = (item: (typeof items)[number], day: string): ItemState => {
+    const s: ItemState = { exists: true, releaseId: item.releaseId, category: item.category, effort: item.effort };
+    for (const { day: d, e } of byItem.get(item.id) ?? []) {
+      if (d <= day) break;
+      if (e.field === 'created') s.exists = false;
+      else if (e.field === 'status') s.category = e.oldValue?.category;
+      else if (e.field === 'release') s.releaseId = e.oldValue?.id ?? null;
+      else if (e.field === 'size') s.effort = e.oldValue?.points ?? null;
+    }
+    return s;
+  };
+  const open = (s: ItemState) => s.exists && s.releaseId === release.id && s.category !== 'done';
+  const remainingAt = (day: string) => items.reduce((n, i) => (open(state(i, day)) ? n + (state(i, day).effort ?? 0) : n), 0);
+
+  // Starting total: anything in the sprint at some point on the start day (planning often happens that day), unless it was
+  // already done before the day began. A removal that day then shows as a drop on day 1.
+  const before = addDays(startDate, -1);
+  const start = items.reduce((n, i) => {
+    const [earlier, planned] = [state(i, before), state(i, startDate)];
+    const joined = (byItem.get(i.id) ?? []).some(({ day, e }) => day === startDate && e.field === 'release' && e.newValue?.id === release.id);
+    const inSprint = (earlier.exists && earlier.releaseId === release.id) || (planned.exists && planned.releaseId === release.id) || joined;
+    if (!inSprint || (earlier.exists ? earlier.category : planned.category) === 'done') return n;
+    return n + (planned.effort ?? earlier.effort ?? 0);
+  }, 0);
+
+  const days = [before];
+  while (days[days.length - 1] < endDate) days.push(addDays(days[days.length - 1], 1));
+  const steps = days.length - 1;
+  return days.map((date, i) => ({
+    date,
+    remaining: date > today ? null : i === 0 ? start : remainingAt(date),
+    ideal: Math.round((start * (steps - i) * 100) / steps) / 100,
+  }));
 }

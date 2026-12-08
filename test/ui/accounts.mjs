@@ -58,6 +58,22 @@ export async function accounts({ page, base, step }) {
     await page.waitForTimeout(400);
   });
 
+  await step('board: "Only mine" shows the items assigned to me', async () => {
+    await page.locator('.tabs a', { hasText: 'Backlog' }).click();
+    await page.getByPlaceholder('Add an item and press Enter').fill('Second item');
+    await page.keyboard.press('Enter');
+    await page.locator('ol.rows li .title', { hasText: 'First item' }).click();
+    await modal.getByLabel('Assignee').selectOption({ label: 'Admin Person' });
+    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    await page.locator('.tabs a', { hasText: 'Board' }).click();
+    await page.locator('.card-item').nth(1).waitFor({ timeout: 3000 });
+    await page.getByRole('button', { name: 'Only mine' }).click();
+    const titles = await page.locator('.card-item .card-title').allInnerTexts();
+    assert(titles.join() === 'First item', `only mine: ${titles.join()}`);
+    await page.getByRole('button', { name: 'Only mine' }).click();
+  });
+
   await step('account page', async () => {
     await page.getByRole('link', { name: 'Admin Person' }).click();
     await page.getByText('Change password').first().waitFor({ timeout: 3000 });
@@ -87,7 +103,16 @@ export async function accounts({ page, base, step }) {
     await page.locator('ol.rows .title').first().click();
     assert(await modal.locator('input').first().isDisabled(), 'viewer can edit item fields');
     assert(!(await modal.getByRole('button', { name: 'Save' }).count()), 'viewer sees Save');
+    await modal.getByRole('tab', { name: 'Activity & comments' }).click();
+    await modal.locator('.activity li', { hasText: 'created the item' }).waitFor({ timeout: 3000 });
+    assert(!(await modal.getByLabel('Comment', { exact: true }).count()), 'viewer can comment');
     await page.keyboard.press('Escape');
+    await page.locator('.tabs a', { hasText: 'Board' }).click();
+    const card = page.locator('.card-item').first();
+    await card.waitFor({ timeout: 3000 });
+    assert(!(await page.getByRole('button', { name: 'Clear done' }).count()), 'viewer sees Clear done');
+    assert((await card.getAttribute('aria-disabled')) === 'true', 'viewer can drag cards');
+    for (const name of ['New board', 'Configure board']) assert(!(await page.getByRole('button', { name }).count()), `viewer sees ${name}`);
   });
 
   await step(

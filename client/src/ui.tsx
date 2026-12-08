@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MOSCOW, MOSCOW_ABOUT, MOSCOW_LABEL, MUST_SHARE_LIMIT, SIZES, URGENCIES, URGENCY_ABOUT, URGENCY_LABEL } from '../../shared/logic';
-import type { Moscow } from '../../shared/types';
+import type { Label, Moscow } from '../../shared/types';
+import { initials } from './board';
 
 export function Modal(props: { title: string; onClose: () => void; children: ReactNode }) {
   const { onClose } = props;
@@ -82,6 +83,83 @@ export function MoscowChip({ moscow }: { moscow: Moscow | null }) {
     <span className="chip muted" title="No MoSCoW category yet">
       –
     </span>
+  );
+}
+
+/** Assignee initials; the full name is the accessible name and the tooltip. */
+export function Avatar({ name }: { name: string }) {
+  return (
+    <span className="avatar" role="img" title={name} aria-label={`Assigned to ${name}`}>
+      {initials(name)}
+    </span>
+  );
+}
+
+/** Up to two label chips, then "+n" with the rest in its tooltip. */
+export function LabelChips({ ids, labels }: { ids: number[]; labels: Label[] }) {
+  const names = ids.map((id) => labels.find((l) => l.id === id)?.name).filter((n): n is string => !!n);
+  if (!names.length) return null;
+  const rest = names.slice(2);
+  return (
+    <span className="labels">
+      {names.slice(0, 2).map((n) => (
+        <span key={n} className="chip label">
+          {n}
+        </span>
+      ))}
+      {rest.length > 0 && (
+        <span className="chip label" title={rest.join(', ')} aria-label={`${rest.length} more: ${rest.join(', ')}`}>
+          +{rest.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Token input: Enter or comma adds a name, × removes one; existing names are suggested. */
+export function TokenInput(props: { label: string; values: string[]; suggestions: string[]; onChange: (values: string[]) => void; max: number }) {
+  const [text, setText] = useState('');
+  const add = () => {
+    const name = text.trim().slice(0, 30);
+    setText('');
+    if (!name || props.values.length >= props.max || props.values.some((v) => v.toLowerCase() === name.toLowerCase())) return;
+    // Reuse an existing label's spelling.
+    props.onChange([...props.values, props.suggestions.find((s) => s.toLowerCase() === name.toLowerCase()) ?? name]);
+  };
+  const listId = `tokens-${props.label.replace(/\W/g, '')}`;
+  return (
+    <div className="tokens">
+      {props.values.map((v) => (
+        <span key={v} className="chip label">
+          {v}
+          <button type="button" className="ghost" aria-label={`Remove ${v}`} onClick={() => props.onChange(props.values.filter((o) => o !== v))}>
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        aria-label={props.label}
+        list={listId}
+        maxLength={30}
+        placeholder={props.values.length >= props.max ? `At most ${props.max}` : 'Add…'}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={add}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault();
+            add();
+          }
+        }}
+      />
+      <datalist id={listId}>
+        {props.suggestions
+          .filter((s) => !props.values.some((v) => v.toLowerCase() === s.toLowerCase()))
+          .map((s) => (
+            <option key={s} value={s} />
+          ))}
+      </datalist>
+    </div>
   );
 }
 

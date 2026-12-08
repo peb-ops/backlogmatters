@@ -1,4 +1,4 @@
-import type { Board, Issue, IssueKind, Item, ItemStatus, ItemType, User } from '../../shared/types';
+import type { Board, Issue, IssueKind, Item, User } from '../../shared/types';
 
 /** Everything a project tab needs: the loaded data plus the actions shared by all tabs. */
 export interface ProjectCtx {
@@ -17,8 +17,7 @@ export interface ProjectCtx {
   run(change: () => Promise<unknown>): Promise<boolean>;
 }
 
-export const STATUS_LABEL: Record<ItemStatus, string> = { new: 'New', ready: 'Ready', in_progress: 'In progress', done: 'Done' };
-export const TYPE_LABEL: Record<ItemType, string> = { story: 'Story', task: 'Task', bug: 'Bug' };
+export { TYPE_LABEL } from '../../shared/logic';
 export const ISSUE_LABEL: Record<IssueKind, string> = {
   no_moscow: 'No priority',
   must_unscheduled: 'Must-have not scheduled',
@@ -39,9 +38,18 @@ export function indexBoard(board: Board) {
   const blockers = new Map<number, Item[]>();
   for (const d of board.dependencies) {
     const blocker = byId.get(d.blockerId);
-    if (blocker && blocker.status !== 'done') blockers.set(d.blockedId, [...(blockers.get(d.blockedId) ?? []), blocker]);
+    if (blocker && blocker.category !== 'done') blockers.set(d.blockedId, [...(blockers.get(d.blockedId) ?? []), blocker]);
   }
   return { issues, blockers };
 }
 
-export const points = (items: Item[]) => items.reduce((sum, i) => sum + (i.effort ?? 0), 0);
+/** "Sam Lee" → "SL", "sam" → "S". */
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+
+export const points =(items: Item[]) => items.reduce((sum, i) => sum + (i.effort ?? 0), 0);
