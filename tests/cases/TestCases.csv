@@ -1,0 +1,5 @@
+Name,Task,EnvSetup,ExpectedResult
+Docker-LocalKeepsData,T-016,Docker running; port 4791 free,"App answers without sign-in on this PC only, runs as non-root, and keeps its data after the container is recreated"
+Docker-RefusesWithoutLocalFlag,T-016,Docker running,"Without BM_LOCAL_CONTAINER and with sign-in off, the server exits with code 1 and says why"
+Docker-CompanyRequiresSignIn,T-016,Docker running; port 4792 free,"With compose.company.yaml, reading projects without signing in returns 401"
+Docker-ImportsExistingData,T-016,Docker running; port 4793 free,"An existing database is copied into a new volume, and a second copy is refused"

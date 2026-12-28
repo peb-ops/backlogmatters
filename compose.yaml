@@ -1,0 +1,16 @@
+# Local, single-user BacklogMatters: http://localhost:4780
+name: backlogmatters
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      BM_LOCAL_CONTAINER: "1"
+    ports:
+      # Keep 127.0.0.1: there is no sign-in, so anyone who can reach this port has full access.
+      - "127.0.0.1:${BM_PUBLISH_PORT:-4780}:4780"
+    volumes:
+      - data:/data
+volumes:
+  data:

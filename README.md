@@ -39,6 +39,30 @@ Double-click `BacklogMatters.bat`. It sets up whatever is missing and then start
 
 After changing the code, run `BacklogMatters.bat rebuild`.
 
+## Run with Docker
+
+Requires Docker Desktop (or Docker Engine with Compose).
+
+```
+docker compose up -d            # http://localhost:4780
+docker compose up -d --build    # after changing or updating the code
+docker compose down             # stop; the data is kept
+```
+
+There is no sign-in, so `compose.yaml` publishes the port to this PC only. Keep the `127.0.0.1` in it: without it, anyone on your
+network could open and change your data. If port 4780 is taken, set `BM_PUBLISH_PORT` to another one.
+
+Data lives in the Docker volume `backlogmatters_data`. `docker compose down -v` deletes it.
+
+Docker and `BacklogMatters.bat` keep separate databases, so pick one. To bring existing data from `data/` into Docker, close the app,
+then run this once, before the first `docker compose up`:
+
+```
+docker compose run --rm --build -v ./data:/from:ro app sh -c "test ! -e /data/backlogmatters.db && cp /from/backlogmatters.db /data/"
+```
+
+It leaves `data/` untouched, and fails without changing anything if Docker already has a database.
+
 ## Develop
 
 Requires Node 22 or newer on 64-bit Windows.
@@ -90,12 +114,13 @@ Set through environment variables.
 | `BM_ACCOUNTS` | unset | Feature flag. Set to `1` to turn on sign-in, user management, per-project sharing and the administration page. |
 | `BM_TRUST_PROXY` | unset | Set to `1` behind a reverse proxy that terminates HTTPS |
 | `BM_OPEN_BROWSER` | unset | Set to `1` to open the browser on start |
+| `BM_LOCAL_CONTAINER` | unset | Set by `compose.yaml` only. Allows listening beyond `localhost` without sign-in, because Docker limits the port to this PC. |
 
 ### The accounts flag
 
 With `BM_ACCOUNTS` unset the app is single-user: there is no sign-in, everything runs as a built-in "Local user", and the sign-in,
 administration and sharing endpoints return 404. In this mode the server only answers requests addressed to `localhost` and refuses
-to start on any other `BM_HOST`.
+to start on any other `BM_HOST`, except in the local Docker setup (`BM_LOCAL_CONTAINER`).
 
 Setting `BM_ACCOUNTS=1` later keeps all existing projects. The first visit asks for an administrator account; projects created
 before then belong to "Local user" and can be reassigned on the Administration page.
@@ -104,6 +129,16 @@ before then belong to "Local user" and can be reassigned on the Administration p
 
 The same server works as a shared service: set `BM_ACCOUNTS=1` and `BM_HOST=0.0.0.0`, put it behind a reverse proxy with HTTPS, and
 set `BM_TRUST_PROXY=1` so session cookies are marked secure. Do not expose it over plain HTTP.
+
+With Docker, `compose.company.yaml` sets all of this and keeps its own data volume:
+
+```
+docker compose -f compose.company.yaml up -d --build
+docker compose -f compose.company.yaml exec app node dist/server.cjs --reset-admin   # forgotten administrator password
+```
+
+It listens on `127.0.0.1:4780` of the host, for a reverse proxy on the same machine. Open it and create the administrator account
+before making the proxy reachable, because the first visitor is asked to set it up.
 
 Known limits before relying on it company-wide:
 

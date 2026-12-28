@@ -1,0 +1,11 @@
+.git
+node_modules
+dist
+data
+release
+.cache
+.runtime
+test-results
+planning
+tests
+*.md
