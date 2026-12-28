@@ -473,8 +473,12 @@ export class Store {
 
   // ---- items ----
 
-  listItems(projectId: number): Item[] {
-    return this.db.prepare(`SELECT ${ITEM} FROM items WHERE project_id = ? ORDER BY rank, id`).all(projectId).map(toItem);
+  /** In rank order. A limit of -1 means all items. */
+  listItems(projectId: number, limit = -1, offset = 0): Item[] {
+    return this.db
+      .prepare(`SELECT ${ITEM} FROM items WHERE project_id = ? ORDER BY rank, id LIMIT ? OFFSET ?`)
+      .all(projectId, limit, offset)
+      .map(toItem);
   }
 
   getItem(id: number): Item | undefined {

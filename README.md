@@ -92,6 +92,25 @@ This writes `release/BacklogMatters-<version>.zip`. It contains the app, its own
 only unzips it and double-clicks **Start BacklogMatters**. The first run downloads `node.exe` from nodejs.org (checksum verified)
 and caches it in `.cache/`.
 
+## API
+
+Scripts and other programs can use `http://localhost:4780/api/v1`: projects, items, comments, epics, releases, statuses, labels and
+dependencies. Fields in v1 responses are not renamed or removed. Other paths under `/api` belong to the app itself and can change.
+
+- Requests that change something need the header `X-Requested-With: bm`.
+- With sign-in on, v1 needs a signed-in session and follows the same project permissions as the app.
+- `GET /projects/:id/items` is paged: `limit` (1 to 200, default 50) and `offset`. The response has `items` in rank order and `total`.
+
+In PowerShell, creating an item and finding it again:
+
+```powershell
+$api = 'http://127.0.0.1:4780/api/v1'
+$project = (Invoke-RestMethod "$api/projects")[0]
+$body = @{ title = 'Try the API'; type = 'task'; labels = @('script') } | ConvertTo-Json
+$item = Invoke-RestMethod "$api/projects/$($project.id)/items" -Method Post -Headers @{ 'X-Requested-With' = 'bm' } -ContentType 'application/json' -Body $body
+Invoke-RestMethod "$api/items/$($item.id)"
+```
+
 ## Layout
 
 | Path | Contents |

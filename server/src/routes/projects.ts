@@ -86,6 +86,11 @@ const labelList = z
   .transform((names) => names.filter((n, i) => names.findIndex((o) => o.toLowerCase() === n.toLowerCase()) === i))
   .refine((names) => names.length <= 10, 'An item can have at most 10 labels');
 
+const paging = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
 const LEVEL: Record<Access, number> = { viewer: 0, editor: 1, owner: 2 };
 
 function param(req: Request, name = 'id'): number {
@@ -94,9 +99,15 @@ function param(req: Request, name = 'id'): number {
   return n;
 }
 
-export function projectRoutes(r: Router, store: Store, accounts: boolean): void {
-  r.use(requireUser);
-  r.use('/projects/:id/members', requireAccounts(accounts));
+/**
+ * `r` gets the public routes, served under both /api and /api/v1: keep their paths and response fields compatible.
+ * `internal` gets the routes only this app's own client uses; they can change at any time.
+ */
+export function projectRoutes(r: Router, internal: Router, store: Store, accounts: boolean): void {
+  for (const router of [r, internal]) {
+    router.use(requireUser);
+    router.use('/projects/:id/members', requireAccounts(accounts));
+  }
 
   // Projects the user cannot see are reported as missing rather than forbidden.
   function project(req: Request, projectId: number | undefined, need: Access = 'viewer'): Project {
@@ -139,7 +150,17 @@ export function projectRoutes(r: Router, store: Store, accounts: boolean): void 
     res.status(201).json(store.getProject(req.user!, id));
   });
 
-  r.get('/projects/:id/board', (req, res) => res.json(store.board(project(req, param(req)))));
+  r.get('/projects/:id', (req, res) => res.json(project(req, param(req))));
+
+  // Everything in a project except its items, which are paged below.
+  r.get('/projects/:id/epics', (req, res) => res.json(store.listEpics(project(req, param(req)).id)));
+  r.get('/projects/:id/releases', (req, res) => res.json(store.listReleases(project(req, param(req)).id)));
+  r.get('/projects/:id/statuses', (req, res) => res.json(store.listStatuses(project(req, param(req)).id)));
+  r.get('/projects/:id/labels', (req, res) => res.json(store.listLabels(project(req, param(req)).id)));
+  r.get('/projects/:id/dependencies', (req, res) => res.json(store.listDependencies(project(req, param(req)).id)));
+  r.get('/projects/:id/members', (req, res) => res.json(store.listMembers(project(req, param(req)).id)));
+
+  internal.get('/projects/:id/board', (req, res) => res.json(store.board(project(req, param(req)))));
 
   r.patch('/projects/:id', (req, res) => {
     const p = project(req, param(req), 'owner');
@@ -157,7 +178,7 @@ export function projectRoutes(r: Router, store: Store, accounts: boolean): void 
     res.status(204).end();
   });
 
-  r.put('/projects/:id/members/:userId', (req, res) => {
+  internal.put('/projects/:id/members/:userId', (req, res) => {
     const p = project(req, param(req), 'owner');
     const { role } = z.object({ role: z.enum(['editor', 'viewer']) }).parse(req.body);
     const user = store.getUser(param(req, 'userId'));
@@ -167,7 +188,7 @@ export function projectRoutes(r: Router, store: Store, accounts: boolean): void 
     res.status(204).end();
   });
 
-  r.delete('/projects/:id/members/:userId', (req, res) => {
+  internal.delete('/projects/:id/members/:userId', (req, res) => {
     store.removeMember(project(req, param(req), 'owner').id, param(req, 'userId'));
     res.status(204).end();
   });
@@ -239,14 +260,14 @@ export function projectRoutes(r: Router, store: Store, accounts: boolean): void 
     return { p, board };
   }
 
-  r.post('/projects/:id/boards', (req, res) => {
+  internal.post('/projects/:id/boards', (req, res) => {
     const p = project(req, param(req), 'editor');
     const { name, kind } = z.object({ name: boardName, kind: z.enum(['scrum', 'kanban']) }).parse(req.body);
     const id = store.createBoard(p.id, name, kind);
     res.status(201).json(store.listBoards(p.id).find((b) => b.id === id));
   });
 
-  r.put('/projects/:id/boards/:boardId', (req, res) => {
+  internal.put('/projects/:id/boards/:boardId', (req, res) => {
     const { p, board } = projectBoard(req);
     const data = boardConfig.parse(req.body);
     const statusIds = data.columns.flatMap((c) => c.statusIds);
@@ -260,14 +281,14 @@ export function projectRoutes(r: Router, store: Store, accounts: boolean): void 
     res.json(store.listBoards(p.id).find((b) => b.id === board.id));
   });
 
-  r.post('/projects/:id/boards/:boardId/clear', (req, res) => {
+  internal.post('/projects/:id/boards/:boardId/clear', (req, res) => {
     const { board } = projectBoard(req);
     if (board.kind !== 'kanban') throw new HttpError(400, 'Only Kanban boards can be cleared');
     store.clearBoard(board.id);
     res.status(204).end();
   });
 
-  r.delete('/projects/:id/boards/:boardId', (req, res) => {
+  internal.delete('/projects/:id/boards/:boardId', (req, res) => {
     store.deleteBoard(projectBoard(req).board.id);
     res.status(204).end();
   });
@@ -379,6 +400,18 @@ export function projectRoutes(r: Router, store: Store, accounts: boolean): void 
 
   // ---- items ----
 
+  r.get('/projects/:id/items', (req, res) => {
+    const p = project(req, param(req));
+    const { limit, offset } = paging.parse(req.query);
+    res.json({ items: store.listItems(p.id, limit, offset), total: p.itemCount, limit, offset });
+  });
+
+  r.get('/items/:id', (req, res) => {
+    const item = store.getItem(param(req));
+    project(req, item?.projectId);
+    res.json(item);
+  });
+
   r.post('/projects/:id/items', (req, res) => {
     const p = project(req, param(req), 'editor');
     const data = itemFields.partial().required({ title: true }).parse(req.body);
@@ -487,7 +520,7 @@ export function projectRoutes(r: Router, store: Store, accounts: boolean): void 
 
   // ---- import / export ----
 
-  r.get('/projects/:id/export', (req, res) => {
+  internal.get('/projects/:id/export', (req, res) => {
     const board = store.board(project(req, param(req)));
     const csv = req.query.format === 'csv';
     res.setHeader('Content-Disposition', `attachment; filename="${board.project.key}-backlog.${csv ? 'csv' : 'json'}"`);
@@ -495,7 +528,7 @@ export function projectRoutes(r: Router, store: Store, accounts: boolean): void 
     else res.json(exportJson(store, board));
   });
 
-  r.post('/projects/:id/import', (req, res) => {
+  internal.post('/projects/:id/import', (req, res) => {
     const p = project(req, param(req), 'editor');
     const { format, content } = z.object({ format: z.enum(['csv', 'json']), content: z.string() }).parse(req.body);
     res.json((format === 'csv' ? importCsv : importJson)(store, p.id, req.user!.id, content, accounts));

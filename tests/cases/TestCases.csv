@@ -3,3 +3,6 @@ Docker-LocalKeepsData,T-016,Docker running; port 4791 free,"App answers without 
 Docker-RefusesWithoutLocalFlag,T-016,Docker running,"Without BM_LOCAL_CONTAINER and with sign-in off, the server exits with code 1 and says why"
 Docker-CompanyRequiresSignIn,T-016,Docker running; port 4792 free,"With compose.company.yaml, reading projects without signing in returns 401"
 Docker-ImportsExistingData,T-016,Docker running; port 4793 free,"An existing database is copied into a new volume, and a second copy is refused"
+ApiV1-CreateAndPageItems,T-017,npm run build; port 4794 free,"Items created through /api/v1 can be read by id and in pages with a total; a page size of 0 returns 400"
+ApiV1-HidesAppOnlyRoutes,T-017,npm run build; port 4795 free,"Board payload and export return 404 under /api/v1, and the app's own board route still works"
+ApiV1-RequiresSignIn,T-017,npm run build; port 4796 free,"With accounts on, /api/v1 returns 401 without signing in"
