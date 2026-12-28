@@ -221,6 +221,31 @@ export interface Board {
   issues: Issue[];
 }
 
+/** An item found by search, with the names a reader needs outside its project. */
+export interface SearchResult extends Item {
+  /** For example WEB-12. */
+  key: string;
+  projectName: string;
+  projectArchived: boolean;
+  statusName: string;
+  /** In the same order as `labelIds`. */
+  labels: string[];
+}
+
+export interface SearchPage {
+  items: SearchResult[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Names to filter a search by, from the projects the user can see. */
+export interface SearchOptions {
+  labels: string[];
+  statuses: string[];
+  assignees: string[];
+}
+
 export interface ImportResult {
   items: number;
   epics: number;

@@ -21,6 +21,8 @@ import type {
   Project,
   Release,
   Role,
+  SearchOptions,
+  SearchResult,
   Status,
   User,
   UserSummary,
@@ -57,6 +59,9 @@ const toEpic = (r: any): Epic => ({ ...r, done: !!r.done });
 const toItem = (r: any): Item => ({ ...r, labelIds: JSON.parse(r.labelIds) });
 const json = (v: string | null) => (v == null ? null : JSON.parse(v));
 const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
+
+const ITEM_KEY = `(SELECT p.key FROM projects p WHERE p.id = items.project_id) || '-' || items.number`;
+const ITEM_ARCHIVED = `(SELECT p.archived FROM projects p WHERE p.id = items.project_id)`;
 
 export type EpicInput = Partial<Omit<Epic, 'id' | 'projectId'>>;
 export type ReleaseInput = Partial<Omit<Release, 'id' | 'projectId'>>;
@@ -479,6 +484,66 @@ export class Store {
       .prepare(`SELECT ${ITEM} FROM items WHERE project_id = ? ORDER BY rank, id LIMIT ? OFFSET ?`)
       .all(projectId, limit, offset)
       .map(toItem);
+  }
+
+  /**
+   * Items in the projects this user can see. Every word of `q` must appear in the key, title, description or acceptance
+   * criteria; the other filters match whole names. An exact key comes first, archived projects and done items last.
+   */
+  searchItems(
+    user: User,
+    filter: { q?: string; label?: string; status?: string; assignee?: string },
+    limit: number,
+    offset: number,
+  ): { items: SearchResult[]; total: number } {
+    const fold = (s?: string) => s?.toLowerCase() || null;
+    const q = fold(filter.q);
+    const params = {
+      q,
+      words: JSON.stringify(q?.split(/\s+/) ?? []),
+      label: fold(filter.label),
+      status: fold(filter.status),
+      assignee: fold(filter.assignee),
+      projects: this.visibleProjects(user),
+    };
+    const where = `WHERE items.project_id IN (SELECT value FROM json_each(@projects))
+      AND (@status IS NULL OR (SELECT fold(s.name) FROM statuses s WHERE s.id = items.status_id) = @status)
+      AND (@assignee IS NULL OR fold(items.assignee_name) = @assignee)
+      AND (@label IS NULL OR EXISTS (SELECT 1 FROM item_labels il JOIN labels l ON l.id = il.label_id
+        WHERE il.item_id = items.id AND fold(l.name) = @label))
+      AND NOT EXISTS (SELECT 1 FROM json_each(@words) w WHERE instr(
+        fold(${ITEM_KEY} || char(10) || items.title || char(10) || items.description || char(10) || items.acceptance_criteria), w.value) = 0)`;
+    const { total } = this.db.prepare(`SELECT COUNT(*) AS total FROM items ${where}`).get(params) as { total: number };
+    const rows = this.db
+      .prepare(
+        `SELECT ${ITEM}, ${ITEM_KEY} AS key, ${ITEM_ARCHIVED} AS projectArchived,
+           (SELECT p.name FROM projects p WHERE p.id = items.project_id) AS projectName,
+           (SELECT s.name FROM statuses s WHERE s.id = items.status_id) AS statusName,
+           (SELECT json_group_array(name) FROM (SELECT l.name FROM item_labels il JOIN labels l ON l.id = il.label_id
+             WHERE il.item_id = items.id ORDER BY lower(l.name))) AS labels
+         FROM items ${where}
+         ORDER BY fold(${ITEM_KEY}) IS @q DESC, ${ITEM_ARCHIVED},
+           (SELECT s.category = 'done' FROM statuses s WHERE s.id = items.status_id), items.updated_at DESC, items.id DESC
+         LIMIT @limit OFFSET @offset`,
+      )
+      .all({ ...params, limit, offset }) as any[];
+    return { items: rows.map((r) => ({ ...toItem(r), labels: JSON.parse(r.labels), projectArchived: !!r.projectArchived }) as SearchResult), total };
+  }
+
+  searchOptions(user: User): SearchOptions {
+    const names = (column: string, table: string) =>
+      this.db
+        .prepare(
+          `SELECT MIN(${column}) FROM ${table} WHERE ${column} IS NOT NULL AND project_id IN (SELECT value FROM json_each(?))
+           GROUP BY fold(${column}) ORDER BY fold(${column})`,
+        )
+        .pluck()
+        .all(this.visibleProjects(user)) as string[];
+    return { labels: names('name', 'labels'), statuses: names('name', 'statuses'), assignees: names('assignee_name', 'items') };
+  }
+
+  private visibleProjects(user: User): string {
+    return JSON.stringify(this.listProjects(user).map((p) => p.id));
   }
 
   getItem(id: number): Item | undefined {

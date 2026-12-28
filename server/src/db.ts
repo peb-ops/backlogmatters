@@ -220,6 +220,8 @@ export function migrate(db: Database.Database, target = MIGRATIONS.length): void
 export function openDb(file: string): Database.Database {
   const db = new Database(file);
   db.pragma('foreign_keys = ON');
+  // SQLite's own lower() only handles A to Z.
+  db.function('fold', { deterministic: true }, (s) => (s == null ? null : String(s).toLowerCase()));
   migrate(db);
   return db;
 }

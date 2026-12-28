@@ -128,7 +128,7 @@ export async function accounts({ page, base, step }) {
 
   await step('no sideways scrolling at phone width', async () => {
     await page.setViewportSize({ width: 390, height: 800 });
-    for (const hash of ['#/', '#/p/1/backlog', '#/p/1/map']) {
+    for (const hash of ['#/', '#/p/1/backlog', '#/p/1/map', '#/search?q=a']) {
       await page.goto(base + '/' + hash);
       await page.waitForTimeout(400);
       const width = await page.evaluate(() => document.documentElement.scrollWidth);

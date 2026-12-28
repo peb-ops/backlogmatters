@@ -21,10 +21,27 @@ const TABS = [
   ['settings', 'Settings'],
 ] as const;
 
-export function ProjectPage({ id, tab, user, accounts }: { id: number; tab: string; user: User; accounts: boolean }) {
+interface Props {
+  id: number;
+  tab: string;
+  /** The item to open, when the address names one. */
+  itemId: number | null;
+  user: User;
+  accounts: boolean;
+}
+
+export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<number | null>(null);
+  useEffect(() => {
+    if (itemId) setOpenId(itemId);
+  }, [itemId]);
+  const close = () => {
+    setOpenId(null);
+    // Without this, a reload would open the item again.
+    if (itemId) location.replace(`#/p/${id}/${tab}`);
+  };
 
   const reload = useCallback(() => api<Board>('GET', `/projects/${id}/board`).then(setBoard), [id]);
   useEffect(() => {
@@ -101,7 +118,7 @@ export function ProjectPage({ id, tab, user, accounts }: { id: number; tab: stri
       ) : (
         <Backlog ctx={ctx} />
       )}
-      {openItem && <ItemDialog key={openItem.id} ctx={ctx} item={openItem} onClose={() => setOpenId(null)} />}
+      {openItem && <ItemDialog key={openItem.id} ctx={ctx} item={openItem} onClose={close} />}
       {error && (
         <div className="toast" role="alert">
           {error}

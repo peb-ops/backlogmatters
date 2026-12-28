@@ -91,6 +91,9 @@ const paging = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
+const nameFilter = z.string().trim().max(100).optional();
+const searchQuery = paging.extend({ q: z.string().trim().max(200).optional(), label: nameFilter, status: nameFilter, assignee: nameFilter });
+
 const LEVEL: Record<Access, number> = { viewer: 0, editor: 1, owner: 2 };
 
 function param(req: Request, name = 'id'): number {
@@ -405,6 +408,12 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     const { limit, offset } = paging.parse(req.query);
     res.json({ items: store.listItems(p.id, limit, offset), total: p.itemCount, limit, offset });
   });
+
+  r.get('/search', (req, res) => {
+    const { limit, offset, ...filter } = searchQuery.parse(req.query);
+    res.json({ ...store.searchItems(req.user!, filter, limit, offset), limit, offset });
+  });
+  internal.get('/search-options', (req, res) => res.json(store.searchOptions(req.user!)));
 
   r.get('/items/:id', (req, res) => {
     const item = store.getItem(param(req));

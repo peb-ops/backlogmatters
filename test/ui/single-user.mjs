@@ -550,6 +550,35 @@ export async function singleUser({ page, base, step, outDir }) {
     assert(headings.includes('Ranked above its blocker'), `health headings: ${headings.join(' | ')}`);
   });
 
+  await step('search: find by word and key, filter, open the item, go back', async () => {
+    const box = page.getByPlaceholder('Search all projects');
+    const results = page.locator('ol.results li');
+    await box.fill('payment INTEGRATION');
+    await page.keyboard.press('Enter');
+    await page.getByRole('status').filter({ hasText: '1 item' }).waitFor({ timeout: 3000 });
+    const key = (await results.locator('.title .muted').innerText()).trim();
+    await results.locator('a.title').click();
+    await modal.waitFor({ timeout: 3000 });
+    assert((await modal.locator('input').first().inputValue()) === 'Payment provider integration', 'the wrong item opened');
+    await page.keyboard.press('Escape');
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    await page.goBack();
+    await results.first().waitFor({ timeout: 3000 });
+    assert((await box.inputValue()) === 'payment INTEGRATION', 'Back did not restore the search');
+    await box.fill(key);
+    await page.keyboard.press('Enter');
+    await results.filter({ hasText: 'Payment provider integration' }).waitFor({ timeout: 3000 });
+    await box.fill('no such words');
+    await page.keyboard.press('Enter');
+    await page.getByText('No items match.').waitFor({ timeout: 3000 });
+    await box.fill('');
+    await page.keyboard.press('Enter');
+    await page.getByText('or pick a filter').waitFor({ timeout: 3000 });
+    await page.getByLabel('Filter by label').selectOption('Frontend');
+    await results.first().waitFor({ timeout: 3000 });
+    await page.goto(base + '/#/p/1/health');
+  });
+
   await step(
     'settings: export, import, bad import, backup and rename',
     async () => {

@@ -10,6 +10,7 @@ Local-first backlog management for small teams: plan the work in a ranked backlo
 - **Dependencies:** blocked-by links, with warnings when rank or release order contradicts them.
 - **Grooming health:** flags unestimated, stale, duplicate and incomplete items.
 - **Boards:** see below.
+- **Search:** find items in all your projects by word, item key, label, status or assignee.
 - **Import / export:** CSV (including Jira and Trello column names, assignee and labels) and a full-fidelity JSON file with
   statuses, boards, labels, comments and history.
 - **Backup:** download the whole database as one file, from the Projects page (or the administration page when accounts are on).
@@ -100,6 +101,8 @@ dependencies. Fields in v1 responses are not renamed or removed. Other paths und
 - Requests that change something need the header `X-Requested-With: bm`.
 - With sign-in on, v1 needs a signed-in session and follows the same project permissions as the app.
 - `GET /projects/:id/items` is paged: `limit` (1 to 200, default 50) and `offset`. The response has `items` in rank order and `total`.
+- `GET /search` finds items in every project you can see, paged the same way. `q` takes words, which must all match, or an item key.
+  `label`, `status` and `assignee` take a whole name. For example: `/search?q=checkout&status=Ready`.
 
 In PowerShell, creating an item and finding it again:
 

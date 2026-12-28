@@ -114,7 +114,7 @@ describe('v1 without sign-in', () => {
     }
     expect((await call('POST', `${p}/boards`, { name: 'B', kind: 'kanban' })).status).toBe(404);
     expect((await call('POST', `${p}/import`, { format: 'csv', content: '' })).status).toBe(404);
-    for (const path of ['/v1/auth/state', '/v1/users', '/v1/admin/users', '/v1/backup']) expect((await call('GET', path)).status, path).toBe(404);
+    for (const path of ['/v1/auth/state', '/v1/users', '/v1/admin/users', '/v1/backup', '/v1/search-options']) expect((await call('GET', path)).status, path).toBe(404);
   });
 
   it('reports missing items and projects', async () => {

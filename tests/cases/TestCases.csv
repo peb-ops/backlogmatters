@@ -6,3 +6,5 @@ Docker-ImportsExistingData,T-016,Docker running; port 4793 free,"An existing dat
 ApiV1-CreateAndPageItems,T-017,npm run build; port 4794 free,"Items created through /api/v1 can be read by id and in pages with a total; a page size of 0 returns 400"
 ApiV1-HidesAppOnlyRoutes,T-017,npm run build; port 4795 free,"Board payload and export return 404 under /api/v1, and the app's own board route still works"
 ApiV1-RequiresSignIn,T-017,npm run build; port 4796 free,"With accounts on, /api/v1 returns 401 without signing in"
+Search-FindsAcrossProjects,T-018,npm run build; port 4798 free,"Search finds items in two projects by word, an exact key comes first, and the status filter narrows the results"
+Search-HidesPrivateProjects,T-018,npm run build; port 4799 free,"With accounts on, a user without access finds nothing in someone else's project; without signing in, search returns 401"
