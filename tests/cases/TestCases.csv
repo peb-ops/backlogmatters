@@ -10,3 +10,8 @@ Search-FindsAcrossProjects,T-018,npm run build; port 4798 free,"Search finds ite
 Search-HidesPrivateProjects,T-018,npm run build; port 4799 free,"With accounts on, a user without access finds nothing in someone else's project; without signing in, search returns 401"
 Mcp-TracksWork,T-019,npm run build; port 4801 free,"An MCP client on the older protocol version creates a project and an item, finishes it, and the app shows it as done"
 Mcp-ExplainsAppNotRunning,T-019,npm run build; port 4802 free,"With the app stopped, a tool returns an error that says how to start it, instead of crashing"
+Ticket-SavesOnlyChangedField,BM-6,npm run build; Edge or Chrome,"Picking a status sends only the status and shows Saved"
+Ticket-SavesTextOnLeave,BM-6,npm run build; Edge or Chrome,"A title is saved when its field is left; Escape undoes an edit and keeps the ticket open"
+Ticket-SavesTextOnClose,BM-6,npm run build; Edge or Chrome,"Text typed just before closing the ticket is saved"
+Ticket-KeepsTextWhenSaveFails,BM-6,npm run build; Edge or Chrome,"When a save fails, the ticket stays open with the text and an error; closing again saves it"
+Ticket-RefusesEmptyTitle,BM-6,npm run build; Edge or Chrome,"Clearing the title brings the old one back and says why"

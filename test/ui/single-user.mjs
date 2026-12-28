@@ -75,7 +75,7 @@ export async function singleUser({ page, base, step, outDir }) {
     if (size) await group(2).getByRole('radio', { name: new RegExp(`^${size}\\b`) }).click();
     if (epic) await modal.locator('select').nth(2).selectOption({ label: epic });
     if (due) await modal.locator('input[type=date]').fill(due);
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
   }
 
@@ -145,7 +145,7 @@ export async function singleUser({ page, base, step, outDir }) {
   await step('assign an item by name; the name is suggested next time', async () => {
     await page.locator('ol.rows li .title', { hasText: 'Wishlist' }).click();
     await modal.getByLabel('Assignee').fill('Sam Lee');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
     const avatar = page.locator('ol.rows li', { hasText: 'Wishlist' }).getByRole('img', { name: 'Assigned to Sam Lee' });
     assert((await avatar.innerText()) === 'SL', 'initials not shown');
@@ -162,7 +162,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await input.press('Enter');
     }
     assert((await modal.locator('.tokens .chip').count()) === 3, 'case duplicate was not collapsed');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
     const chips = await page.locator('ol.rows li', { hasText: 'Wishlist' }).locator('.labels .chip').allInnerTexts();
     assert(chips.join() === 'customer-x,Frontend,+1', `label chips: ${chips.join()}`);
@@ -206,7 +206,7 @@ export async function singleUser({ page, base, step, outDir }) {
     assert((await status.locator('option:checked').innerText()) === 'In progress', 'Backlog does not show the new status');
   });
 
-  await step('activity: the drag is listed, and a save without changes adds nothing', async () => {
+  await step('activity: the drag is listed, and leaving a field unchanged adds nothing', async () => {
     await tab('Board');
     await card('Dark mode').click();
     await modal.getByRole('tab', { name: 'Activity & comments' }).click();
@@ -216,12 +216,13 @@ export async function singleUser({ page, base, step, outDir }) {
     assert(/You changed status from “New” to “In progress”/.test(first), `activity: ${first}`);
     const count = await rows.count();
     await modal.getByRole('tab', { name: 'Details' }).click();
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByLabel('Title').focus();
+    await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'hidden' });
     await card('Dark mode').click();
     await modal.getByRole('tab', { name: 'Activity & comments' }).click();
     await rows.first().waitFor({ timeout: 3000 });
-    assert((await rows.count()) === count, `a no-op save added activity (${count} → ${await rows.count()})`);
+    assert((await rows.count()) === count, `an unchanged field added activity (${count} → ${await rows.count()})`);
     await page.keyboard.press('Escape');
   });
 
@@ -454,7 +455,7 @@ export async function singleUser({ page, base, step, outDir }) {
     await page.locator('ol.rows li .title', { hasText: 'Checkout page' }).click();
     await modal.getByLabel('Add a blocker').selectOption({ label: 'WS-2 Payment provider integration' });
     await modal.getByText('Nothing blocks this item.').waitFor({ state: 'detached', timeout: 3000 });
-    await modal.getByRole('button', { name: 'Cancel' }).click();
+    await modal.getByRole('button', { name: 'Close' }).click();
     await page.locator('ol.rows li', { hasText: 'Checkout page' }).getByText('Blocked').waitFor();
   });
 

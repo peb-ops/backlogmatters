@@ -64,7 +64,7 @@ export async function accounts({ page, base, step }) {
     await page.keyboard.press('Enter');
     await page.locator('ol.rows li .title', { hasText: 'First item' }).click();
     await modal.getByLabel('Assignee').selectOption({ label: 'Admin Person' });
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
     await page.locator('.tabs a', { hasText: 'Board' }).click();
     await page.locator('.card-item').nth(1).waitFor({ timeout: 3000 });

@@ -1,40 +1,44 @@
 // Browser tests: drives the built app in Edge (or Chrome) against throwaway databases.
 // Run with `npm run test:ui`. Screenshots of every step go to test-results/ui/.
+// `node test/ui/run.mjs ticket "<step>"` runs one step of the ticket suite, whose steps do not depend on each other.
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { accounts } from './accounts.mjs';
 import { findBrowser, runner, startServer } from './harness.mjs';
 import { singleUser } from './single-user.mjs';
+import { ticket } from './ticket.mjs';
 
 if (!fs.existsSync('dist/server.cjs')) {
   console.error('No build found. Run `npm run build` first.');
   process.exit(1);
 }
 
-const outDir = path.resolve('test-results/ui');
+const [onlySuite, onlyStep] = process.argv.slice(2);
+const outDir = path.resolve('test-results', onlyStep ? `ui-${onlyStep.replace(/\W+/g, '_')}` : 'ui');
 fs.rmSync(outDir, { recursive: true, force: true });
 const browser = await chromium.launch({ executablePath: findBrowser(), headless: !process.env.BM_HEADED });
 const results = [];
 
 // Each suite has its own server, database and page, so they can run side by side.
 async function runSuite(suite, flag, run) {
+  if (onlySuite && suite !== onlySuite) return;
   const server = await startServer({ accounts: flag });
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const { step, results: suiteResults } = runner(page, outDir, suite);
   try {
-    await run({ page, base: server.base, step, outDir });
+    await run({ page, base: server.base, step: (name, ...rest) => (!onlyStep || name === onlyStep) && step(name, ...rest), outDir });
   } finally {
     results.push(...suiteResults);
     await context.close();
     server.stop();
   }
 }
-await Promise.all([runSuite('single-user', false, singleUser), runSuite('accounts', true, accounts)]);
+await Promise.all([runSuite('single-user', false, singleUser), runSuite('accounts', true, accounts), runSuite('ticket', false, ticket)]);
 await browser.close();
 
 const failed = results.filter((r) => r.failure);
 console.log(`\n${results.length - failed.length} of ${results.length} steps passed. Screenshots: ${path.relative(process.cwd(), outDir)}`);
-process.exit(failed.length ? 1 : 0);
+process.exit(failed.length || !results.length ? 1 : 0);
