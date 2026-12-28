@@ -38,7 +38,8 @@ export function Field(props: { label: string; children: ReactNode; hint?: string
 
 /** How far a story is, from its tasks. */
 const doneCount = (tasks: Item[]) => tasks.filter((t) => t.category === 'done').length;
-export const progressText = (tasks: Item[]) => (tasks.length ? `${doneCount(tasks)} of ${tasks.length} done` : 'No tasks yet');
+export const progressText = (items: Item[], noun?: string) =>
+  items.length ? `${doneCount(items)} of ${items.length} ${noun ? `${noun} ` : ''}done` : 'No tasks yet';
 
 export function StoryProgress({ tasks }: { tasks: Item[] }) {
   if (!tasks.length) return <span className="muted">{progressText(tasks)}</span>;

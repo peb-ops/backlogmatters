@@ -3,7 +3,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { useState, type FormEvent } from 'react';
 import { MOSCOW, MOSCOW_LABEL } from '../../../shared/logic';
-import type { BoardDef, BoardFilter, BoardKind, Status, Swimlanes } from '../../../shared/types';
+import type { BoardDef, BoardFilter, BoardKind, Status } from '../../../shared/types';
 import { api } from '../api';
 import { TYPE_LABEL, type ProjectCtx } from '../board';
 import { ErrorNote, Field, Modal } from '../ui';
@@ -76,7 +76,6 @@ interface DraftColumn {
 export function BoardConfig({ ctx, def, onClose }: { ctx: ProjectCtx; def: BoardDef; onClose: () => void }) {
   const { statuses } = ctx.board;
   const [name, setName] = useState(def.name);
-  const [swimlanes, setSwimlanes] = useState<Swimlanes>(def.swimlanes);
   const [columns, setColumns] = useState<DraftColumn[]>(() =>
     def.columns.map((c) => ({ key: `c${c.id}`, id: c.id, name: c.name, wipLimit: c.wipLimit == null ? '' : String(c.wipLimit), statusIds: c.statusIds })),
   );
@@ -106,7 +105,6 @@ export function BoardConfig({ ctx, def, onClose }: { ctx: ProjectCtx; def: Board
       columns: columns.map((c) => ({ id: c.id, name: c.name, wipLimit: c.wipLimit.trim() ? Number(c.wipLimit) : null, statusIds: c.statusIds })),
       // Empty lists mean "no restriction"; leave them out.
       filter: Object.fromEntries(Object.entries(filter).filter(([, v]) => v?.length)),
-      swimlanes,
     };
     if (await save(() => api<BoardDef>('PUT', `/projects/${ctx.board.project.id}/boards/${def.id}`, body))) onClose();
   };
@@ -121,16 +119,6 @@ export function BoardConfig({ ctx, def, onClose }: { ctx: ProjectCtx; def: Board
       <form onSubmit={submit} className="board-config">
         <Field label="Name">
           <input required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="Swimlanes" hint="Group cards into rows. Dragging a card into another row changes that field.">
-          <select value={swimlanes} onChange={(e) => setSwimlanes(e.target.value as Swimlanes)}>
-            <option value="none">None</option>
-            <option value="story">Story</option>
-            <option value="epic">Epic, with a row per story</option>
-            <option value="assignee">Assignee</option>
-            <option value="type">Type</option>
-            <option value="moscow">MoSCoW</option>
-          </select>
         </Field>
         <h3>Columns</h3>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>

@@ -177,8 +177,11 @@ it('switches boards without rows to story rows and keeps the rest of every board
   `);
   const all = (table: string) => db.prepare(`SELECT * FROM ${table}`).all() as Record<string, unknown>[];
   const [boards, columns, links] = [all('boards'), all('board_columns'), all('board_column_statuses')];
-  migrate(db);
+  migrate(db, 11);
   expect(all('boards')).toEqual([{ ...boards[0], swimlanes: 'story' }, boards[1]]);
+  // Later the choice went away altogether.
+  migrate(db);
+  expect(all('boards')).toEqual(boards.map(({ swimlanes: _, ...rest }) => rest));
   expect(all('board_columns')).toEqual(columns);
   expect(all('board_column_statuses')).toEqual(links);
 });

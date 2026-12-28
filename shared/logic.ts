@@ -1,4 +1,4 @@
-import type { BoardColumn, BoardFilter, BoardKind, Epic, ItemEvent, ItemType, StatusCategory, Swimlanes, Dependency, Issue, Item, Moscow, Release, Status, Urgency } from './types';
+import type { BoardColumn, BoardFilter, BoardKind, Epic, ItemEvent, ItemType, StatusCategory, Dependency, Issue, Item, Moscow, Release, Status, Urgency } from './types';
 
 export const STALE_DAYS = 30;
 /** MoSCoW guideline: keep must-haves to about 60% of capacity so there is room for surprises. */
@@ -67,64 +67,38 @@ export function matchesFilter(item: Pick<Item, 'type' | 'epicId' | 'assigneeName
   );
 }
 
-export type LaneFields = Pick<Item, 'id' | 'title' | 'storyId' | 'epicId' | 'type' | 'moscow' | 'assigneeId' | 'assigneeName'>;
+export const NO_STORY = 'Tasks without a story';
 
-/** A swimlane. `patch` is the item change that moves a card into it; null when cards cannot be moved in, as with stories, which have their own column. */
+export type LaneFields = Pick<Item, 'id' | 'title' | 'storyId' | 'epicId' | 'type'>;
+
+/** A row of the board: a story, or the tasks without one. `patch` is the item change that moves a card into it. */
 export interface Lane {
   key: string;
   name: string;
-  patch: Partial<LaneFields> | null;
-  /** The epic a story row is shown under. */
+  patch: Pick<Item, 'storyId' | 'epicId'>;
+  /** The epic the row is shown under; not set in a project without epics. */
   group?: { key: string; name: string };
 }
 
-/** Which lane an item belongs to. With accounts on, assignee lanes are by user; otherwise by the typed name. */
-export function laneKey(item: LaneFields, by: Swimlanes, accounts: boolean): string {
-  if (by === 'story' || by === 'epic') {
-    const storyId = item.type === 'story' ? item.id : item.storyId;
-    if (storyId != null) return `s${storyId}`;
-    return by === 'story' || item.epicId == null ? 'none' : String(item.epicId);
-  }
-  if (by === 'type') return item.type;
-  if (by === 'moscow') return item.moscow ?? 'none';
-  if (by === 'assignee') return accounts && item.assigneeId != null ? `u${item.assigneeId}` : item.assigneeName ? `n${item.assigneeName}` : 'none';
-  return '';
+/** Which row an item belongs to. A task sits with its story, whatever its own epic is. */
+export function laneKey(item: LaneFields): string {
+  const storyId = item.type === 'story' ? item.id : item.storyId;
+  if (storyId != null) return `s${storyId}`;
+  return item.epicId == null ? 'none' : `e${item.epicId}`;
 }
 
 /**
- * The lanes that have at least one of `items`, in display order; the "not set" lane goes last. By story or epic, every
- * story in `items` has its own lane, so `items` must include the story of each task. By story, "No story" is always
- * there, to drop tasks in that should leave their story.
+ * The rows for `items`, which must include the story of each task: per epic its stories and then its tasks without a
+ * story, with "No epic" last. A project without epics always has the last row, to drop tasks in that leave their story.
  */
-export function buildLanes(by: Swimlanes, items: LaneFields[], epics: Pick<Epic, 'id' | 'title'>[], accounts: boolean): Lane[] {
-  if (by === 'none') return [{ key: '', name: '', patch: {} }];
-  let all: Lane[];
-  if (by === 'story' || by === 'epic') {
-    const rows = (epicId?: number | null): Lane[] =>
-      items
-        .filter((i) => i.type === 'story' && (epicId === undefined || i.epicId === epicId))
-        .map((i) => ({ key: `s${i.id}`, name: i.title, patch: by === 'epic' ? { storyId: i.id, epicId: i.epicId } : { storyId: i.id } }));
-    if (by === 'story') return [...rows(), { key: 'none', name: 'No story', patch: { storyId: null } }];
-    all = [...epics, { id: null, title: 'No epic' }].flatMap(({ id, title }) => {
-      const key = id == null ? 'none' : String(id);
-      return [...rows(id), { key, name: 'No story', patch: { storyId: null, epicId: id } }].map((l) => ({ ...l, group: { key, name: title } }));
-    });
-  }
-  else if (by === 'type') all = (Object.keys(TYPE_LABEL) as ItemType[]).map((t) => ({ key: t, name: TYPE_LABEL[t], patch: t === 'story' ? null : { type: t } }));
-  else if (by === 'moscow') all = [...MOSCOW.map((m) => ({ key: m, name: MOSCOW_LABEL[m], patch: { moscow: m } })), { key: 'none', name: 'Not set', patch: { moscow: null } }];
-  else {
-    const people = new Map<string, Lane>();
-    for (const i of items) {
-      const key = laneKey(i, by, accounts);
-      if (key === 'none' || people.has(key)) continue;
-      // A name without a user (typed while accounts were off) cannot be assigned again with accounts on.
-      const patch = !accounts ? { assigneeName: i.assigneeName } : key.startsWith('u') ? { assigneeId: i.assigneeId } : null;
-      people.set(key, { key, name: i.assigneeName ?? '', patch });
-    }
-    all = [...[...people.values()].sort((a, b) => a.name.localeCompare(b.name)), { key: 'none', name: 'Unassigned', patch: accounts ? { assigneeId: null } : { assigneeName: null } }];
-  }
-  const used = new Set(items.map((i) => laneKey(i, by, accounts)));
-  return all.filter((l) => used.has(l.key));
+export function buildLanes(items: LaneFields[], epics: Pick<Epic, 'id' | 'title'>[]): Lane[] {
+  const used = new Set(items.map(laneKey));
+  return [...epics, { id: null, title: 'No epic' }].flatMap(({ id, title }) => {
+    const key = id == null ? 'none' : `e${id}`;
+    const rows: Lane[] = items.filter((i) => i.type === 'story' && i.epicId === id).map((i) => ({ key: `s${i.id}`, name: i.title, patch: { storyId: i.id, epicId: id } }));
+    if (used.has(key) || !epics.length) rows.push({ key, name: NO_STORY, patch: { storyId: null, epicId: id } });
+    return epics.length ? rows.map((l) => ({ ...l, group: { key, name: title } })) : rows;
+  });
 }
 
 /** Items per column id, in the given (rank) order. Items whose status is in no column are left out. */
@@ -137,6 +111,15 @@ export function groupByColumn<T extends Pick<Item, 'statusId'>>(columns: Pick<Bo
     if (column != null) groups.get(column)!.push(item);
   }
   return groups;
+}
+
+export type ColumnKind = StatusCategory | 'new';
+
+/** What a column's colour stands for: the category of its last status, or "new" for a column with only the project's first status. */
+export function columnKind(column: Pick<BoardColumn, 'statusIds'>, statuses: Pick<Status, 'id' | 'position' | 'category'>[]): ColumnKind {
+  const inOrder = [...statuses].sort((a, b) => a.position - b.position);
+  const last = inOrder.filter((s) => column.statusIds.includes(s.id)).pop();
+  return !last || (last === inOrder[0] && last.category === 'todo') ? 'new' : last.category;
 }
 
 /** Status an item gets when dropped on a column: kept if already in it, else the column's first status by workflow position. */

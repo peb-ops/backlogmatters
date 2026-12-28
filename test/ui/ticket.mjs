@@ -329,25 +329,16 @@ export async function ticket({ page, base, step }) {
   });
 
   // The board steps each get their own project, with a story whose tasks are in two columns.
-  async function storyBoard(name, key, swimlanes = 'none') {
+  async function storyBoard(name, key, withEpic = true) {
     const { id } = await api('POST', '/projects', { name, key });
     const add = (body) => api('POST', `/projects/${id}/items`, body);
-    const epic = await api('POST', `/projects/${id}/epics`, { title: 'Travel' });
+    const epic = withEpic ? await api('POST', `/projects/${id}/epics`, { title: 'Travel' }) : null;
     const done = (await api('GET', `/projects/${id}/statuses`)).find((s) => s.category === 'done');
-    const story = await add({ title: 'Plan a trip', type: 'story', epicId: epic.id });
+    const story = await add({ title: 'Plan a trip', type: 'story', epicId: epic?.id ?? null });
     await add({ title: 'Book hotel', type: 'task', storyId: story.id, statusId: done.id });
     const task = await add({ title: 'Pack bags', type: 'task', storyId: story.id });
     await add({ title: 'Empty idea', type: 'story' });
     await add({ title: 'Loose bug', type: 'bug' });
-    // Boards are only in the app's own API, not in v1.
-    const appApi = async (method, path, body) => {
-      const res = await fetch(`${base}/api${path}`, { method, headers: { 'content-type': 'application/json', 'x-requested-with': 'bm' }, body: body && JSON.stringify(body) });
-      assert.ok(res.ok, `${method} ${path}: ${res.status}`);
-      return res.json();
-    };
-    const [def] = (await appApi('GET', `/projects/${id}/board`)).boards;
-    assert.equal(def.swimlanes, 'story', 'a new board starts with a row per story');
-    await appApi('PUT', `/projects/${id}/boards/${def.id}`, { name: def.name, columns: def.columns, filter: def.filter, swimlanes });
     const showBoard = async () => {
       await page.goto(`${base}/#/`);
       await page.locator('a.card').first().waitFor();
@@ -358,8 +349,12 @@ export async function ticket({ page, base, step }) {
     await showBoard();
     return { id, epic, story, task, showBoard };
   }
-  const column = (name) => page.locator(`section.kanban-column[aria-label="${name}"]`);
+  const column = (name) => page.locator(`.lane-cell[aria-label^="${name}, "]`);
+  const cell = (name) => page.locator(`.lane-cell[aria-label="${name}"]`);
   const card = (title) => page.locator('.card-item', { has: page.locator('.card-title', { hasText: title }) });
+  const bar = (epic) => page.locator('.epic-bar', { hasText: epic });
+  const foldedRow = (title) => page.locator('.folded-row', { hasText: title });
+  const openDone = (row) => cell(`Done, ${row}`).getByRole('button', { name: / finished$/ }).click();
   const cardTitles = async (within) => (await within.locator('.card-title').allInnerTexts()).sort().join();
   const configure = async (change) => {
     await page.getByRole('button', { name: 'Configure board' }).click();
@@ -370,15 +365,15 @@ export async function ticket({ page, base, step }) {
 
   await step('the board shows stories in their own column, with progress', async () => {
     await storyBoard('Story column', 'SCA');
-    assert.equal(await page.locator('.kanban-column header .grow').first().innerText(), 'Stories');
+    assert.equal(await page.locator('.kanban-column header span:first-child').first().innerText(), 'Stories');
     assert.equal(await cardTitles(column('Stories')), 'Empty idea,Plan a trip');
     assert.equal(await cardTitles(column('New')), 'Loose bug,Pack bags');
+    await openDone('Travel, Plan a trip');
     assert.equal(await cardTitles(column('Done')), 'Book hotel');
     await card('Plan a trip').getByText('1 of 2 done').waitFor({ timeout: 3000 });
-    await card('Plan a trip').getByText('In progress').waitFor({ timeout: 3000 });
     await card('Empty idea').getByText('No tasks yet').waitFor({ timeout: 3000 });
-    await card('Pack bags').getByText('Part of Plan a trip').waitFor({ timeout: 3000 });
-    assert.equal(await card('Loose bug').getByText('Part of').count(), 0);
+    await page.getByRole('button', { name: /Pack bags, New, unassigned, part of Plan a trip/ }).waitFor({ timeout: 3000 });
+    await card('Empty idea').getByText('New', { exact: true }).waitFor({ timeout: 3000 });
     await page.getByRole('button', { name: /Plan a trip, In progress, unassigned, 1 of 2 done/ }).focus();
     await page.keyboard.press('Enter');
     await tasks.getByText('1 of 2 done').waitFor({ timeout: 3000 });
@@ -386,24 +381,19 @@ export async function ticket({ page, base, step }) {
   });
 
   await step('a story cannot be dragged, and its progress follows a dragged task', async () => {
-    const { showBoard } = await storyBoard('Story drag', 'SCB');
-    await drag(page, card('Empty idea'), column('Done').locator('ol'));
+    await storyBoard('Story drag', 'SCB');
+    await drag(page, card('Empty idea'), cell('Done, No epic, Empty idea').locator('ol'));
     if (await modal.count()) await closeTicket();
-    await card('Empty idea').focus();
+    await card('Empty idea').getByRole('button').focus();
     for (const key of ['Space', 'ArrowRight', 'Space']) {
       await page.keyboard.press(key);
       await page.waitForTimeout(200);
     }
+    if (await modal.count()) await closeTicket(); // Space opens the story, as on any button
     assert.equal(patches.length, 0, 'dragging a story saved something');
     assert.equal(await cardTitles(column('Stories')), 'Empty idea,Plan a trip');
-    await drag(page, card('Pack bags'), column('Done').locator('ol'));
-    await card('Plan a trip').getByText('2 of 2 done').waitFor({ timeout: 3000 });
-    // By type, a task cannot be dropped in the row of the stories, which would turn it into one.
-    await configure(() => modal.getByLabel('Swimlanes').selectOption('type'));
-    patches.length = 0;
-    await drag(page, card('Loose bug'), page.locator('.lane-cell[aria-label="New, Story"]'));
-    await showBoard();
-    assert.equal(await cardTitles(page.locator('section.lane[aria-label="Lane Story"]')), 'Empty idea,Plan a trip');
+    await drag(page, card('Pack bags'), cell('Done, Travel, Plan a trip'));
+    await bar('Travel').getByText('2 of 2 tasks done').waitFor({ timeout: 3000 });
   });
 
   await step('stories follow search, filters, lanes, clear done and sprints', async () => {
@@ -417,24 +407,20 @@ export async function ticket({ page, base, step }) {
     await page.getByRole('button', { name: 'Only bugs' }).click();
     await configure(() => modal.getByLabel('Type: Story').check());
     assert.equal(await cardTitles(all), 'Empty idea,Plan a trip');
-    await configure(async () => {
-      await modal.getByLabel('Type: Story').uncheck();
-      await modal.getByLabel('Swimlanes').selectOption('epic');
-    });
+    await configure(() => modal.getByLabel('Type: Story').uncheck());
     assert.equal(await cardTitles(page.locator('.lane-cell[aria-label="Stories, Travel, Plan a trip"]')), 'Plan a trip');
     assert.equal(await cardTitles(page.locator('.lane-cell[aria-label="Stories, No epic, Empty idea"]')), 'Empty idea');
-    await configure(() => modal.getByLabel('Swimlanes').selectOption('none'));
 
     // Clear done takes a finished story along with its tasks.
-    await drag(page, card('Pack bags'), column('Done').locator('ol'));
-    await card('Plan a trip').getByText('2 of 2 done').waitFor({ timeout: 3000 });
+    await drag(page, card('Pack bags'), cell('Done, Travel, Plan a trip'));
+    await bar('Travel').getByText('2 of 2 tasks done').waitFor({ timeout: 3000 });
     let message = '';
     page.once('dialog', (d) => {
       message = d.message();
       d.accept();
     });
     await page.getByRole('button', { name: 'Clear done' }).click();
-    await card('Plan a trip').waitFor({ state: 'detached', timeout: 3000 });
+    await bar('Travel').waitFor({ state: 'detached', timeout: 3000 });
     assert.match(message, /^Hide 3 done items/);
     assert.equal(await cardTitles(all), 'Empty idea,Loose bug');
 
@@ -448,6 +434,9 @@ export async function ticket({ page, base, step }) {
     await modal.getByLabel(/^Scrum/).check();
     await modal.getByRole('button', { name: 'Create' }).click();
     await page.locator('.sprint-bar').waitFor({ timeout: 3000 });
+    await bar('Travel').click();
+    await foldedRow('Plan a trip').click();
+    await openDone('Travel, Plan a trip');
     assert.equal(await cardTitles(all), 'Pack bags,Plan a trip');
     await card('Plan a trip').getByText('2 of 2 done').waitFor({ timeout: 3000 });
   });
@@ -493,16 +482,16 @@ export async function ticket({ page, base, step }) {
     assert.deepEqual(items.map((i) => [i.title, i.type]), [['Quick one', 'task']]);
   });
 
-  const cell = (name) => page.locator(`.lane-cell[aria-label="${name}"]`);
   const laneNames = async () => page.locator('section.lane').evaluateAll((ls) => ls.map((l) => l.getAttribute('aria-label')).join());
 
   await step('each story has its own row with its tasks', async () => {
-    const { task, showBoard } = await storyBoard('Story rows', 'SCF', 'story');
-    assert.equal(await laneNames(), 'Lane Plan a trip,Lane Empty idea,Lane No story');
+    const { task, showBoard } = await storyBoard('Story rows', 'SCF', false);
+    assert.equal(await laneNames(), 'Lane Plan a trip,Lane Empty idea,Lane Tasks without a story');
     assert.equal(await cardTitles(cell('Stories, Plan a trip')), 'Plan a trip');
     assert.equal(await cardTitles(cell('New, Plan a trip')), 'Pack bags');
+    await openDone('Plan a trip');
     assert.equal(await cardTitles(cell('Done, Plan a trip')), 'Book hotel');
-    assert.equal(await cardTitles(cell('New, No story')), 'Loose bug');
+    assert.equal(await cardTitles(cell('New, Tasks without a story')), 'Loose bug');
 
     // Searching for a task keeps its story, so the row has a name.
     await page.getByLabel('Search cards').fill('pack');
@@ -515,7 +504,7 @@ export async function ticket({ page, base, step }) {
     await card('Empty idea').getByText('0 of 1 done').waitFor({ timeout: 3000 });
     await showBoard();
     assert.equal(await cardTitles(cell('Ready, Empty idea')), 'Pack bags');
-    await drag(page, card('Pack bags'), cell('Ready, No story').locator('ol'));
+    await drag(page, card('Pack bags'), cell('Ready, Tasks without a story').locator('ol'));
     await card('Empty idea').getByText('No tasks yet').waitFor({ timeout: 3000 });
     assert.equal((await api('GET', `/items/${task.id}`)).storyId, null);
 
@@ -525,10 +514,15 @@ export async function ticket({ page, base, step }) {
       await page.keyboard.press(key);
       await page.waitForTimeout(200);
     }
-    await cell('In progress, No story').locator('.card-item', { hasText: 'Pack bags' }).waitFor({ timeout: 3000 });
+    await cell('In progress, Tasks without a story').locator('.card-item', { hasText: 'Pack bags' }).waitFor({ timeout: 3000 });
 
-    // Scrolled all the way to Done, the story of each row is still in view.
-    await page.locator('.kanban').evaluate((k) => (k.scrollLeft = k.scrollWidth));
+    // Scrolled all the way to Done, the story of each row is still in view, folded or not.
+    await page.setViewportSize({ width: 900, height: 900 });
+    const scrolled = await page.locator('.kanban').evaluate((k) => ((k.scrollLeft = k.scrollWidth), k.scrollLeft));
+    assert.ok(scrolled > 200, `the board scrolled only ${scrolled}px`);
+    const names = await Promise.all([page.locator('.kanban'), foldedRow('Plan a trip').locator('strong'), foldedRow('Plan a trip').locator('.blocks > span')].map((l) => l.boundingBox()));
+    assert.ok(names[1].x >= names[0].x && names[1].x + names[1].width <= names[2].x, 'the folded name is hidden or overlaps the blocks');
+    await foldedRow('Plan a trip').click();
     const [board, storyBox, doneBox] = await Promise.all([page.locator('.kanban'), card('Plan a trip'), card('Book hotel')].map((l) => l.boundingBox()));
     assert.ok(storyBox.x >= board.x && storyBox.x + storyBox.width <= doneBox.x, 'the story card is hidden or overlaps the Done column');
 
@@ -538,8 +532,185 @@ export async function ticket({ page, base, step }) {
     assert.ok(width <= 390, `the page is ${width}px wide at 390px`);
   });
 
+  await step('cards are coloured by column, show only what is set, and stay readable in dark mode', async () => {
+    const { id, epic, task } = await storyBoard('Board look', 'SCH');
+    const statuses = await api('GET', `/projects/${id}/statuses`);
+    for (const [i, moscow] of ['must', 'should', 'could', 'wont'].entries())
+      await api('POST', `/projects/${id}/items`, { title: `Full ${moscow}`, type: 'bug', moscow, effort: 3, labels: ['Frontend'], epicId: epic.id, statusId: statuses[i].id });
+    await api('POST', `/items/${task.id}/dependencies`, { blockerId: (await api('GET', `/projects/${id}/items`)).items.find((i) => i.title === 'Full must').id }).catch(() => {});
+    await page.reload();
+    await card('Full must').waitFor({ timeout: 3000 });
+    // Leaves a folded row and a folded "1 finished" for the contrast check.
+    await openDone('Travel, Tasks without a story');
+    await page.getByRole('button', { name: 'Fold Empty idea' }).click();
+    assert.equal(await card('Loose bug').locator('.card-facts').innerText(), 'Bug');
+    assert.deepEqual((await card('Full must').locator('.card-facts').innerText()).split(/\s+/), ['Bug', 'Must', 'M', 'Frontend']);
+
+    // Text against the nearest solid background, 4.5 or more.
+    const unreadable = () =>
+      page.evaluate(() => {
+        const rgb = (s) => s.match(/[\d.]+/g).map(Number);
+        const light = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const solid = (el) => { const c = rgb(getComputedStyle(el).backgroundColor); return c[3] === 0 ? solid(el.parentElement) : c; };
+        return [...document.querySelectorAll('.kanban *')]
+          .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !el.closest('.avatar'))
+          .map((el) => { const [a, b] = [light(rgb(getComputedStyle(el).color)), light(solid(el))]; return [el.className || el.tagName, el.textContent, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)]; })
+          .filter(([, , ratio]) => ratio < 4.5).map(([c, t, r]) => `${c} "${t}" ${r.toFixed(2)}`);
+      });
+    const colours = () => page.locator('.lane').first().locator('.card-item:not(.story)').evaluateAll((cs) => new Set(cs.map((c) => getComputedStyle(c).backgroundColor)).size);
+    try {
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: `test-results/ui/board-${colorScheme}.png` });
+        const bad = await unreadable();
+        assert.ok(!bad.length, `${colorScheme}: ${bad.join('; ')}`);
+        assert.equal(await colours(), 4, `${colorScheme}: a colour per kind of column`);
+      }
+    } finally {
+      await page.emulateMedia({ colorScheme: null });
+    }
+  });
+
+  await step('long epic, story and task titles wrap inside their own space', async () => {
+    const { id, epic, story, task, showBoard } = await storyBoard('Long titles', 'SCL');
+    const long = (word) => `${word} with a title that goes on for much longer than one line, and a ${'very'.repeat(20)}longword`;
+    await api('PATCH', `/epics/${epic.id}`, { title: long('Epic') });
+    await api('PATCH', `/items/${story.id}`, { title: long('Story') });
+    await api('PATCH', `/items/${task.id}`, { title: long('Task') });
+    await api('POST', `/projects/${id}/items`, { title: long('Folded'), type: 'story', epicId: epic.id });
+    await showBoard();
+    await page.getByRole('button', { name: /^Fold Folded/ }).click();
+    // No text may leave its card, or touch the text or ring next to it.
+    const clashes = () =>
+      page.evaluate(() => {
+        const text = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+        const out = [];
+        for (const box of document.querySelectorAll('.epic-bar, .folded-name, .card-main')) {
+          const edge = box.getBoundingClientRect();
+          const parts = [...box.children].map((el) => (el.tagName === 'svg' ? el.getBoundingClientRect() : text(el))).filter((r) => r.width);
+          parts.forEach((r, i) => {
+            if (r.right > edge.right + 1 || (i && r.left < parts[i - 1].right - 1)) out.push(`${box.className}: ${box.textContent.slice(0, 20)}`);
+          });
+        }
+        return out;
+      });
+    for (const width of [1400, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const found = await clashes();
+      await page.setViewportSize({ width: 1400, height: 900 });
+      assert.ok(!found.length, `at ${width}px: ${found.join('; ')}`);
+    }
+  });
+
+  await step('a story is added from the board, by keyboard, also into the sprint', async () => {
+    const { id, epic, showBoard } = await storyBoard('Add story', 'SCI');
+    await page.getByRole('button', { name: 'Add a story' }).focus();
+    await page.keyboard.press('Enter');
+    await modal.getByLabel('Title').waitFor({ timeout: 3000 });
+    await modal.getByLabel('Epic').selectOption({ label: 'Travel' });
+    await modal.getByLabel('Title').fill('Share the trip');
+    await page.keyboard.press('Enter');
+    await modal.getByLabel('Add a task').waitFor({ timeout: 3000 });
+    await closeTicket();
+    await cell('Stories, Travel, Share the trip').waitFor({ timeout: 3000 });
+
+    const release = await api('POST', `/projects/${id}/releases`, { name: 'Week 1', status: 'active' });
+    await showBoard();
+    await page.getByRole('button', { name: 'New board' }).click();
+    await modal.getByLabel('Name').fill('Sprints');
+    await modal.getByLabel(/^Scrum/).check();
+    await modal.getByRole('button', { name: 'Create' }).click();
+    await page.locator('.sprint-bar').waitFor({ timeout: 3000 });
+    await page.getByRole('button', { name: 'Add a story' }).click();
+    await modal.getByLabel('Title').fill('Sprint story');
+    await page.keyboard.press('Enter');
+    await modal.getByLabel('Add a task').waitFor({ timeout: 3000 });
+    await closeTicket();
+    await card('Sprint story').waitFor({ timeout: 3000 });
+    const { items } = await api('GET', `/projects/${id}/items`);
+    const made = (title) => items.find((i) => i.title === title);
+    assert.deepEqual([made('Share the trip').type, made('Share the trip').epicId, made('Share the trip').releaseId], ['story', epic.id, null]);
+    assert.equal(made('Sprint story').releaseId, release.id);
+  });
+
+  await step('finished work starts folded, choices are remembered, and search opens what it finds', async () => {
+    const { id, epic, story, showBoard } = await storyBoard('Folding', 'SCJ');
+    const done = (await api('GET', `/projects/${id}/statuses`)).find((s) => s.category === 'done');
+    const old = await api('POST', `/projects/${id}/epics`, { title: 'Old times' });
+    await api('POST', `/projects/${id}/items`, { title: 'Past trip', type: 'story', epicId: old.id, statusId: done.id });
+    const ended = await api('POST', `/projects/${id}/items`, { title: 'Ended story', type: 'story', epicId: epic.id });
+    await api('POST', `/projects/${id}/items`, { title: 'Ended task', type: 'task', storyId: ended.id, statusId: done.id });
+    await showBoard();
+    const expanded = (l) => l.getAttribute('aria-expanded');
+    const doneButton = cell('Done, Travel, Plan a trip').getByRole('button');
+    const blocks = (row) => foldedRow(row).locator('.blocks').evaluateAll((bs) => bs.map((b) => b.childElementCount).join());
+
+    assert.equal(await expanded(bar('Old times')), 'false');
+    assert.equal(await expanded(bar('Travel')), 'true');
+    assert.equal(await blocks('Ended story'), '0,0,0,1');
+    assert.equal(await doneButton.innerText(), '1 finished');
+    assert.equal(await cardTitles(page.locator('.kanban')), 'Empty idea,Loose bug,Pack bags,Plan a trip');
+
+    // By keyboard, and still so after a reload.
+    await page.getByRole('button', { name: 'Fold Plan a trip' }).focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await blocks('Plan a trip'), '1,0,0,1');
+    await bar('Old times').focus();
+    await page.keyboard.press('Space');
+    await foldedRow('Past trip').getByText('Done', { exact: true }).waitFor({ timeout: 3000 });
+    await showBoard();
+    assert.equal(await expanded(bar('Old times')), 'true');
+    assert.equal(await blocks('Plan a trip'), '1,0,0,1');
+
+    // A search shows what it finds, wherever it is folded, and folds back afterwards.
+    await page.getByLabel('Search cards').fill('hotel');
+    await card('Book hotel').waitFor({ timeout: 3000 });
+    await page.getByLabel('Search cards').fill('');
+    await card('Book hotel').waitFor({ state: 'detached', timeout: 3000 });
+    await foldedRow('Plan a trip').click();
+
+    // An untouched story folds by itself when its last task is done.
+    await api('PATCH', `/items/${(await api('GET', `/projects/${id}/items`)).items.find((i) => i.title === 'Pack bags').id}`, { statusId: done.id });
+    await showBoard();
+    assert.equal(await expanded(bar('Travel')), 'false', 'an epic folds with its last story');
+    await bar('Travel').click();
+    await foldedRow('Plan a trip').getByText('2 of 2 done').waitFor({ timeout: 3000 });
+    assert.equal((await api('GET', `/items/${story.id}`)).category, 'done');
+  });
+
+  await step('holding a dragged task over a folded epic and row opens them', async () => {
+    const { id, story } = await storyBoard('Hold to open', 'SCK');
+    await page.getByRole('button', { name: 'Fold Plan a trip' }).click();
+    await bar('Travel').click();
+    const centre = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const glide = async (l) => page.mouse.move(...(await centre(l)), { steps: 15 });
+
+    // Passing over it is not enough, and letting go on it changes nothing.
+    await page.mouse.move(...(await centre(card('Loose bug'))));
+    await page.mouse.down();
+    await glide(bar('Travel'));
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    assert.equal(await bar('Travel').getAttribute('aria-expanded'), 'false');
+    assert.equal(patches.length, 0, 'dropping on a folded epic saved something');
+
+    await page.mouse.move(...(await centre(card('Loose bug'))));
+    await page.mouse.down();
+    await glide(bar('Travel'));
+    await foldedRow('Plan a trip').waitFor({ timeout: 3000 });
+    await glide(foldedRow('Plan a trip'));
+    await cell('In progress, Travel, Plan a trip').waitFor({ timeout: 3000 });
+    await glide(cell('In progress, Travel, Plan a trip'));
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+    await cell('In progress, Travel, Plan a trip').locator('.card-item', { hasText: 'Loose bug' }).waitFor({ timeout: 3000 });
+    const bug = (await api('GET', `/projects/${id}/items`)).items.find((i) => i.title === 'Loose bug');
+    assert.equal(bug.storyId, story.id);
+  });
+
   await step('epics group the rows of their stories', async () => {
-    const { id, epic, story, task } = await storyBoard('Epic rows', 'SCG', 'epic');
+    const { id, epic, story, task } = await storyBoard('Epic rows', 'SCG');
     assert.equal(await laneNames(), 'Lane Travel,Lane No epic');
     // The task has no epic itself, but it sits with its story.
     await api('PATCH', `/items/${task.id}`, { epicId: null });
@@ -547,8 +718,8 @@ export async function ticket({ page, base, step }) {
     await page.reload();
     await card('Loose task').waitFor({ timeout: 3000 });
     assert.equal(await cardTitles(cell('New, Travel, Plan a trip')), 'Pack bags');
-    assert.equal(await cardTitles(cell('New, Travel, No story')), 'Loose task');
-    assert.equal(await cardTitles(cell('New, No epic, No story')), 'Loose bug');
+    assert.equal(await cardTitles(cell('New, Travel, Tasks without a story')), 'Loose task');
+    assert.equal(await cardTitles(cell('New, No epic, Tasks without a story')), 'Loose bug');
 
     await drag(page, card('Loose bug'), cell('New, Travel, Plan a trip').locator('ol'));
     await cell('New, Travel, Plan a trip').locator('.card-item', { hasText: 'Loose bug' }).waitFor({ timeout: 3000 });

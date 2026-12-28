@@ -216,6 +216,10 @@ const MIGRATIONS: string[] = [
   UPDATE boards SET swimlanes = old_swimlanes WHERE old_swimlanes <> 'none';
   ALTER TABLE boards DROP COLUMN old_swimlanes;
   `,
+  // Every board now has rows by epic and story, so there is nothing to choose.
+  `
+  ALTER TABLE boards DROP COLUMN swimlanes;
+  `,
 ];
 
 /** Brings the database up to `target` migrations. Tests pass a lower target to build an old database. */

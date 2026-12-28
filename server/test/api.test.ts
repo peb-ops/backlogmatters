@@ -185,7 +185,7 @@ describe('boards', () => {
     const load = async () => (await manager<Board>('GET', `/projects/${p.id}/board`)).data;
     const { statuses, boards } = await load();
     const [fresh, ready, doing, done] = statuses.map((s) => s.id);
-    expect(boards.map((b) => [b.name, b.kind, b.swimlanes, b.filter])).toEqual([['Kanban', 'kanban', 'story', {}]]);
+    expect(boards.map((b) => [b.name, b.kind, b.filter])).toEqual([['Kanban', 'kanban', {}]]);
     expect(boards[0].columns.map((c) => [c.name, c.statusIds, c.wipLimit])).toEqual([
       ['New', [fresh], null],
       ['Ready', [ready], null],
@@ -206,7 +206,6 @@ describe('boards', () => {
     const config = {
       name: 'Team',
       filter: { types: ['bug'] },
-      swimlanes: 'epic',
       columns: [
         { id: finished.id, name: 'Shipped', wipLimit: null, statusIds: [done] },
         { name: 'Next', wipLimit: 3, statusIds: [ready] },
@@ -214,7 +213,7 @@ describe('boards', () => {
       ],
     };
     const saved = (await manager<BoardDef>('PUT', `${url}/${scrum.id}`, config)).data;
-    expect(saved).toMatchObject({ name: 'Team', filter: { types: ['bug'] }, swimlanes: 'epic' });
+    expect(saved).toMatchObject({ name: 'Team', filter: { types: ['bug'] } });
     expect(saved.columns.map((c) => [c.name, c.wipLimit, c.statusIds])).toEqual([
       ['Shipped', null, [done]],
       ['Next', 3, [ready]],
@@ -235,7 +234,6 @@ describe('boards', () => {
     expect((await put([{ name: 'A', wipLimit: null, statusIds: [foreignStatus] }])).data).toEqual({ error: 'Unknown status' });
     const kanbanColumn = boards[0].columns[0].id;
     expect((await put([{ id: kanbanColumn, name: 'A', wipLimit: null, statusIds: [done] }])).data).toEqual({ error: 'Unknown column' });
-    expect((await put(config.columns, { swimlanes: 'nope' })).status).toBe(400);
     expect((await put(config.columns, { filter: { colour: ['red'] } })).status).toBe(400);
     expect((await put(config.columns, { filter: { epicIds: ['1'] } })).status).toBe(400);
     expect((await manager('PUT', `/projects/${project.id}/boards/${scrum.id}`, config)).status).toBe(404);

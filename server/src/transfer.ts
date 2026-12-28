@@ -103,7 +103,6 @@ export function exportJson(store: Store, board: Board) {
     boards: board.boards.map((b) => ({
       name: b.name,
       kind: b.kind,
-      swimlanes: b.swimlanes,
       clearedAt: b.clearedAt,
       columns: b.columns.map((c) => ({ name: c.name, wipLimit: c.wipLimit, statuses: c.statusIds.map((id) => status.get(id)!) })),
       filter: {
@@ -372,7 +371,6 @@ const exportFile = z.object({
       z.object({
         name: z.string(),
         kind: z.enum(['scrum', 'kanban']),
-        swimlanes: z.enum(['none', 'story', 'epic', 'assignee', 'type', 'moscow']).default('none'),
         clearedAt: z.string().nullish(),
         columns: z.array(z.object({ name: z.string(), wipLimit: z.number().nullish(), statuses: z.array(z.string()) })),
         filter: z
@@ -544,7 +542,7 @@ function importBoards(store: Store, projectId: number, file: ExportFile) {
     };
     const existing = store.listBoards(projectId).find((x) => x.name.toLowerCase() === name.toLowerCase() && x.kind === b.kind);
     const id = existing?.id ?? store.createBoard(projectId, name, b.kind);
-    if (columns.length) store.updateBoard(id, { name, columns, filter, swimlanes: b.swimlanes });
+    if (columns.length) store.updateBoard(id, { name, columns, filter });
     // Never move an existing board's clear back in time, which would bring back cards already cleared there.
     const clearedAt = toTime(b.clearedAt);
     if (clearedAt && (!existing?.clearedAt || clearedAt > existing.clearedAt)) store.clearBoard(id, clearedAt);

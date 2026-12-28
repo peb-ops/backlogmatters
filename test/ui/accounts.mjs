@@ -124,7 +124,7 @@ export async function accounts({ page, base, step }) {
     assert(!(await modal.getByLabel('Comment', { exact: true }).count()), 'viewer can comment');
     await page.keyboard.press('Escape');
     await page.locator('.tabs a', { hasText: 'Board' }).click();
-    const card = page.locator('.card-item .card-title', { hasText: 'Part one' }).locator('..');
+    const card = page.locator('.card-item', { hasText: 'Part one' });
     await card.waitFor({ timeout: 3000 });
     assert(!(await page.getByRole('button', { name: 'Clear done' }).count()), 'viewer sees Clear done');
     assert((await card.getAttribute('aria-disabled')) === 'true', 'viewer can drag cards');

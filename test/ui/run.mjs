@@ -21,22 +21,29 @@ const browser = await chromium.launch({ executablePath: findBrowser(), headless:
 const results = [];
 
 // Each suite has its own server, database and page, so they can run side by side.
-async function runSuite(suite, flag, run) {
+async function runSuite(suite, flag, run, part = 0, parts = 1) {
   if (onlySuite && suite !== onlySuite) return;
   const server = await startServer({ accounts: flag });
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const { step, results: suiteResults } = runner(page, outDir, suite);
+  let count = 0;
   try {
-    await run({ page, base: server.base, step: (name, ...rest) => (!onlyStep || name === onlyStep) && step(name, ...rest), outDir });
+    await run({ page, base: server.base, step: (name, ...rest) => count++ % parts === part && (!onlyStep || name === onlyStep) && step(name, ...rest), outDir });
   } finally {
     results.push(...suiteResults);
     await context.close();
     server.stop();
   }
 }
-await Promise.all([runSuite('single-user', false, singleUser), runSuite('accounts', true, accounts), runSuite('ticket', false, ticket)]);
+await Promise.all([
+  runSuite('single-user', false, singleUser),
+  runSuite('accounts', true, accounts),
+  // Independent steps, so shared out over two pages; a single step needs only its own part.
+  runSuite('ticket', false, ticket, 0, 2),
+  runSuite('ticket', false, ticket, 1, 2),
+]);
 await browser.close();
 
 const failed = results.filter((r) => r.failure);

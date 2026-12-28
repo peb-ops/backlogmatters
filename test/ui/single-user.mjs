@@ -180,6 +180,7 @@ export async function singleUser({ page, base, step, outDir }) {
   });
 
   const column = (name) => page.locator('section.kanban-column', { has: page.locator('header', { hasText: new RegExp(`^${name}`) }) });
+  const inColumn = (name) => page.locator(`.lane-cell[aria-label^="${name}, "]`);
   const card = (title) => page.locator('.card-item', { hasText: title });
   const keyMove = async (title, keys) => {
     await card(title).focus();
@@ -191,24 +192,22 @@ export async function singleUser({ page, base, step, outDir }) {
   };
   await step('board: cards sit in their status columns and move by keyboard and mouse', async () => {
     await tab('Board');
-    // New boards have a row per story; these steps are about the plain columns.
-    await page.locator('.card-item').first().waitFor({ timeout: 3000 });
-    await page.getByRole('button', { name: 'Configure board' }).click();
-    await modal.getByLabel('Swimlanes').selectOption('none');
-    await modal.getByRole('button', { name: 'Save' }).click();
-    await modal.waitFor({ state: 'detached', timeout: 3000 });
-    await column('New').locator('.card-item').first().waitFor({ timeout: 3000 });
-    assert(await column('Done').locator('.card-item', { hasText: 'Order emails' }).count(), 'done item not in Done');
-    assert(await column('New').locator('.card-item', { hasText: 'Gift cards' }).count(), 'Gift cards not in New');
+    await inColumn('New').locator('.card-item').first().waitFor({ timeout: 3000 });
+    // Finished tasks start folded; once opened they stay open, also for later steps.
+    await inColumn('Done').getByRole('button', { name: '1 finished' }).click();
+    assert(await inColumn('Done').locator('.card-item', { hasText: 'Order emails' }).count(), 'done item not in Done');
+    assert(await inColumn('New').locator('.card-item', { hasText: 'Gift cards' }).count(), 'Gift cards not in New');
     // Keyboard: pick up with Space, move right to the empty Ready column, drop with Space.
     await keyMove('Gift cards', ['ArrowRight']);
-    await column('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
-    await drag(page, card('Dark mode'), column('In progress').locator('ol'));
-    await column('In progress').locator('.card-item', { hasText: 'Dark mode' }).waitFor({ timeout: 3000 });
+    await inColumn('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+    // The keyboard move scrolled the board; bring New out from under the fixed Stories column.
+    await page.locator('.kanban').evaluate((k) => (k.scrollLeft = 0));
+    await drag(page, card('Dark mode'), page.locator('.lane-cell[aria-label="In progress, No epic, Tasks without a story"] ol'));
+    await inColumn('In progress').locator('.card-item', { hasText: 'Dark mode' }).waitFor({ timeout: 3000 });
     assert(!(await toast()), `error: ${await toast()}`);
     await page.reload();
-    await column('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
-    await column('In progress').locator('.card-item', { hasText: 'Dark mode' }).waitFor();
+    await inColumn('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+    await inColumn('In progress').locator('.card-item', { hasText: 'Dark mode' }).waitFor();
     await card('Wishlist').getByRole('img', { name: 'Assigned to Sam Lee' }).waitFor();
     await tab('Backlog');
     const status = page.locator('ol.rows li', { hasText: 'Dark mode' }).getByLabel('Status');
@@ -254,7 +253,7 @@ export async function singleUser({ page, base, step, outDir }) {
 
   await step('board: moving a card within a column changes the backlog order', async () => {
     await tab('Board');
-    const titles = () => column('New').locator('.card-title').allInnerTexts();
+    const titles = () => inColumn('New').locator('.card-title').allInnerTexts();
     const [first, second] = await titles();
     await keyMove(first, ['ArrowDown']);
     await page.waitForTimeout(500);
@@ -277,7 +276,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await page.route('**/api/items/*', (route) => route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"Move refused"}' }));
       await keyMove('Gift cards', ['ArrowRight']);
       await page.locator('.toast', { hasText: 'Move refused' }).waitFor({ timeout: 3000 });
-      await column('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+      await inColumn('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await page.locator('.toast button').click();
     },
@@ -325,37 +324,21 @@ export async function singleUser({ page, base, step, outDir }) {
     assert(!(await page.locator('.toolbar .chip', { hasText: 'Filtered' }).count()), 'filter not cleared');
   });
 
-  const setSwimlanes = async (value) => {
-    await page.getByRole('button', { name: 'Configure board' }).click();
-    await modal.getByLabel('Swimlanes').selectOption(value);
-    await modal.getByRole('button', { name: 'Save' }).click();
-    await modal.waitFor({ state: 'detached', timeout: 3000 });
-  };
-  const lane = (name) => page.locator('section.lane', { has: page.locator('header button', { hasText: new RegExp(`^\\W*${name}$`) }) });
-  await step('board: swimlanes by epic and assignee; dragging across lanes changes the field', async () => {
-    const before = (await column('New').locator('header .num').innerText()).trim();
-    await setSwimlanes('epic');
-    const names = await page.locator('section.lane > header button').allInnerTexts();
-    assert(names.map((n) => n.replace(/^\W+/, '')).join() === 'Checkout,No epic', `epic lanes: ${names.join()}`);
-    assert((await column('New').locator('header .num').innerText()).trim() === before, 'column count changed with swimlanes');
+  const lane = (name) => page.locator(`section.lane[aria-label="Lane ${name}"]`);
+  await step('board: rows per epic; dragging across them changes the epic', async () => {
+    const names = await page.locator('section.lane').evaluateAll((ls) => ls.map((l) => l.getAttribute('aria-label')));
+    assert(names.join() === 'Lane Checkout,Lane No epic', `rows: ${names.join()}`);
     // Wishlist and Checkout page are both in New, so only the epic changes; later steps rely on the statuses.
     await drag(page, lane('No epic').locator('.card-item', { hasText: 'Wishlist' }), lane('Checkout').locator('.card-item', { hasText: 'Checkout page' }));
     await lane('Checkout').locator('.card-item', { hasText: 'Wishlist' }).waitFor({ timeout: 3000 });
     await page.reload();
     await lane('Checkout').locator('.card-item', { hasText: 'Wishlist' }).waitFor({ timeout: 3000 });
 
-    await setSwimlanes('assignee');
-    await drag(page, lane('Sam Lee').locator('.card-item', { hasText: 'Wishlist' }), lane('Unassigned').locator('.card-item', { hasText: 'Checkout page' }));
-    await lane('Unassigned').locator('.card-item', { hasText: 'Wishlist' }).waitFor({ timeout: 3000 });
-    assert(!(await lane('Sam Lee').count()), 'empty "Sam Lee" lane still shown');
-
-    const toggle = lane('Unassigned').locator('header button');
+    const toggle = lane('Checkout').locator('header button');
     await toggle.click();
-    assert((await toggle.getAttribute('aria-expanded')) === 'false', 'lane not collapsed');
-    assert(!(await lane('Unassigned').locator('.card-item').count()), 'collapsed lane shows cards');
-    assert(Number((await lane('Unassigned').locator('header .num').innerText()).trim()) > 0, 'collapsed lane lost its count');
+    assert((await toggle.getAttribute('aria-expanded')) === 'false', 'epic not folded');
+    assert(!(await lane('Checkout').locator('.card-item').count()), 'folded epic shows cards');
     await toggle.click();
-    await setSwimlanes('none');
     assert(!(await toast()), `error: ${await toast()}`);
   });
 
@@ -371,7 +354,6 @@ export async function singleUser({ page, base, step, outDir }) {
 
       // Turn the per-status columns into To do / In progress / Done, like the Scrum template.
       await page.getByRole('button', { name: 'Configure board' }).click();
-      await modal.getByLabel('Swimlanes').selectOption('none');
       const rowsIn = modal.locator('.config-column');
       await rowsIn.nth(0).getByLabel('Column name').fill('To do');
       await rowsIn.nth(1).getByLabel('Ready', { exact: true }).uncheck();
@@ -379,7 +361,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await rowsIn.nth(1).getByRole('button', { name: /^Remove/ }).click();
       await modal.getByRole('button', { name: 'Save' }).click();
       await modal.waitFor({ state: 'detached', timeout: 3000 });
-      const headers = await page.locator('.kanban-column header .grow').allInnerTexts();
+      const headers = await page.locator('.kanban-column header span:first-child').allInnerTexts();
       assert(headers.join() === 'Stories,To do,In progress,Done', `columns: ${headers.join()}`);
 
       await page.getByRole('button', { name: 'Configure board' }).click();
@@ -395,7 +377,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await modal.getByLabel('WIP limit of To do').fill('1');
       await modal.getByRole('button', { name: 'Save' }).click();
       await modal.waitFor({ state: 'detached', timeout: 3000 });
-      await column('Waiting').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+      await inColumn('Waiting').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
       assert((await column('Waiting').locator('header .num').innerText()).trim() === '1 / 1', 'WIP count');
       const overLimit = column('To do').locator('header .num.over-limit');
       assert(/^\d+ \/ 1 over limit$/.test((await overLimit.innerText()).trim()), 'To do column not shown over its limit');
@@ -411,15 +393,15 @@ export async function singleUser({ page, base, step, outDir }) {
       await modal.waitFor({ state: 'detached', timeout: 3000 });
       await page.reload();
       await column('Waiting').waitFor({ timeout: 3000 });
-      const order = await page.locator('.kanban-column header .grow').allInnerTexts();
+      const order = await page.locator('.kanban-column header span:first-child').allInnerTexts();
       assert(order.join() === 'Stories,To do,In progress,Waiting,Done', `column order after reorder: ${order.join()}`);
 
       // Clear done hides the Done cards on this board only.
-      assert(await column('Done').locator('.card-item').count(), 'no done cards to clear');
+      assert(await inColumn('Done').locator('.card-item').count(), 'no done cards to clear');
       let message = '';
       page.once('dialog', (d) => (message = d.message()));
       await page.getByRole('button', { name: 'Clear done' }).click();
-      await column('Done').locator('.card-item').first().waitFor({ state: 'detached', timeout: 3000 });
+      await inColumn('Done').locator('.card-item').first().waitFor({ state: 'detached', timeout: 3000 });
       assert(/^Hide \d+ done items? from this board\? They stay in the backlog\.$/.test(message), `confirm text: ${message}`);
       assert(await page.getByRole('button', { name: 'Clear done' }).isDisabled(), 'Clear done still enabled with nothing to clear');
 
@@ -427,7 +409,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await modal.getByRole('button', { name: 'Delete board' }).click();
       await modal.waitFor({ state: 'detached', timeout: 3000 });
       assert((await page.getByLabel('Board').locator('option:checked').innerText()) === 'Kanban', 'did not fall back to Kanban');
-      await column('Done').locator('.card-item', { hasText: 'Order emails' }).waitFor({ timeout: 3000 });
+      await inColumn('Done').locator('.card-item', { hasText: 'Order emails' }).waitFor({ timeout: 3000 });
       await tab('Backlog');
       await rows.first().waitFor();
       assert((await rows.count()) === 5, `deleting a board changed the items: ${(await rowTitles()).join(' | ')}`);

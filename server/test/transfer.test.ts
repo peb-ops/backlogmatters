@@ -36,12 +36,12 @@ describe('JSON export version 2', () => {
         { name: 'Done', wipLimit: null, statusIds: [done.id] },
       ],
       filter: { labelIds: [store.labelId(src.id, 'Frontend')], epicIds: [epic, null], types: ['story'] },
-      swimlanes: 'epic',
     });
     store.clearBoard(kanban.id, '2026-03-05T00:00:00.000Z');
     store.createBoard(src.id, 'Team', 'scrum');
 
     const file = JSON.parse(JSON.stringify(exportJson(store, store.board(src))));
+    file.boards[0].swimlanes = 'assignee'; // in files from older versions, and ignored
     expect(file.version).toBe(2);
     expect(file.items[0]).not.toHaveProperty('assigneeId');
 
@@ -63,7 +63,6 @@ describe('JSON export version 2', () => {
       ['Doing', 2, ['In progress', 'Review']],
       ['Done', null, ['Done']],
     ]);
-    expect(k.swimlanes).toBe('epic');
     expect(k.clearedAt).toBe('2026-03-05T00:00:00.000Z');
     expect(k.filter).toEqual({ types: ['story'], epicIds: [copy.epics[0].id, null], labelIds: [copy.labels.find((l) => l.name === 'Frontend')!.id] });
     expect(team.kind).toBe('scrum');

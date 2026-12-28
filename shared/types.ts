@@ -175,7 +175,6 @@ export interface Label {
   name: string;
 }
 
-export type Swimlanes = 'none' | 'story' | 'epic' | 'assignee' | 'type' | 'moscow';
 
 /** Saved board filter: AND across fields, OR within a field; a missing or empty field matches everything. */
 export interface BoardFilter {
@@ -204,7 +203,6 @@ export interface BoardDef {
   position: number;
   columns: BoardColumn[];
   filter: BoardFilter;
-  swimlanes: Swimlanes;
   clearedAt: string | null;
 }
 

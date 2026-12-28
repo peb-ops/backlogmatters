@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { burndown, bySuggestion, computeIssues, counted, buildLanes, effectiveUrgency, groupByColumn, laneKey, matchesFilter, moveInRanking, score, similarTitles, sizeOf, statusOnDrop, templateColumns, wouldCreateCycle } from '../../shared/logic';
+import { burndown, bySuggestion, computeIssues, counted, buildLanes,
+  columnKind, effectiveUrgency, groupByColumn, laneKey, matchesFilter, moveInRanking, score, similarTitles, sizeOf, statusOnDrop, templateColumns, wouldCreateCycle } from '../../shared/logic';
 import type { Item, Release } from '../../shared/types';
 import { migrate } from '../src/db';
 import { Store } from '../src/store';
@@ -347,56 +348,37 @@ describe('board filter', () => {
   });
 });
 
-describe('swimlanes', () => {
-  const lanes = (by: Parameters<typeof buildLanes>[0], items: Item[], accounts = false) =>
-    buildLanes(by, items, [{ id: 2, title: 'Beta' }, { id: 1, title: 'Alpha' }], accounts).map((l) => [l.key, l.name, l.patch]);
-
+describe('board rows', () => {
+  const epics = [{ id: 2, title: 'Beta' }, { id: 1, title: 'Alpha' }];
   const story = item({ id: 1, title: 'Trip', epicId: 1 });
   const task = item({ id: 2, type: 'task', storyId: 1, epicId: 2 });
+  const loner = item({ id: 9, title: 'Loner', epicId: null });
 
-  it('gives each story a lane with its tasks, in the given order, then "No story"', () => {
-    expect(lanes('story', [item({ id: 9, title: 'First' }), story, task])).toEqual([
-      ['s9', 'First', { storyId: 9 }],
-      ['s1', 'Trip', { storyId: 1 }],
-      ['none', 'No story', { storyId: null }],
-    ]);
-    expect([story, task, item({ id: 3, type: 'bug' })].map((i) => laneKey(i, 'story', false))).toEqual(['s1', 's1', 'none']);
-    expect(lanes('none', [])).toEqual([['', '', {}]]);
+  it('puts a task with its story, and one without a story under its own epic', () => {
+    const loose = item({ id: 3, type: 'bug', epicId: 1 });
+    expect([story, task, loose, item({ id: 4, type: 'task', epicId: null })].map(laneKey)).toEqual(['s1', 's1', 'e1', 'none']);
   });
 
-  it('groups story lanes by the epic of the story, "No epic" last, and hides empty ones', () => {
-    const items = [item({ id: 9, title: 'Loner', epicId: null }), story, task, item({ id: 3, type: 'bug', epicId: 1 })];
-    expect(lanes('epic', items)).toEqual([
-      ['s1', 'Trip', { storyId: 1, epicId: 1 }],
-      ['1', 'No story', { storyId: null, epicId: 1 }],
-      ['s9', 'Loner', { storyId: 9, epicId: null }],
+  it('groups rows by the epic of the story, "No epic" last, and hides empty ones', () => {
+    const rows = buildLanes([loner, story, task, item({ id: 3, type: 'bug', epicId: 1 })], epics);
+    expect(rows.map((l) => [l.group?.name, l.key, l.name, l.patch])).toEqual([
+      ['Alpha', 's1', 'Trip', { storyId: 1, epicId: 1 }],
+      ['Alpha', 'e1', 'Tasks without a story', { storyId: null, epicId: 1 }],
+      ['No epic', 's9', 'Loner', { storyId: 9, epicId: null }],
     ]);
-    const groups = buildLanes('epic', items, [{ id: 2, title: 'Beta' }, { id: 1, title: 'Alpha' }], false).map((l) => l.group?.name);
-    expect(groups).toEqual(['Alpha', 'Alpha', 'No epic']);
   });
 
-  it('orders type and MoSCoW lanes by their fixed order', () => {
-    expect(lanes('type', [item({ type: 'bug' }), item({ type: 'story' })]).map((l) => [l[0], l[2]])).toEqual([
-      ['story', null],
-      ['bug', { type: 'bug' }],
-    ]);
-    expect(lanes('moscow', [item({ moscow: null }), item({ moscow: 'could' }), item({ moscow: 'must' })]).map((l) => l[1])).toEqual(['Must', 'Could', 'Not set']);
+  it('has only story rows in a project without epics, and always a row for tasks without a story', () => {
+    const rows = buildLanes([loner], []);
+    expect(rows.map((l) => [l.group, l.key])).toEqual([[undefined, 's9'], [undefined, 'none']]);
+    expect(buildLanes([], []).map((l) => l.key)).toEqual(['none']);
   });
+});
 
-  it('sorts assignees by name, then "Unassigned", by name or by user', () => {
-    const people = [item({ assigneeName: 'Zoe', assigneeId: 5 }), item({ assigneeName: null }), item({ assigneeName: 'Al', assigneeId: null })];
-    expect(lanes('assignee', people)).toEqual([
-      ['nAl', 'Al', { assigneeName: 'Al' }],
-      ['nZoe', 'Zoe', { assigneeName: 'Zoe' }],
-      ['none', 'Unassigned', { assigneeName: null }],
-    ]);
-    expect(lanes('assignee', people, true)).toEqual([
-      ['nAl', 'Al', null],
-      ['u5', 'Zoe', { assigneeId: 5 }],
-      ['none', 'Unassigned', { assigneeId: null }],
-    ]);
-    expect(laneKey(people[0], 'assignee', true)).toBe('u5');
-  });
+it('colours a column by its last status, and one with only the first status as new', () => {
+  const statuses = (['done', 'todo', 'todo', 'in_progress'] as const).map((category, i) => ({ id: i, position: (i + 3) % 4, category }));
+  const kinds = [[1], [2], [1, 2], [3, 1], [0], []].map((statusIds) => columnKind({ statusIds }, statuses));
+  expect(kinds).toEqual(['new', 'todo', 'todo', 'in_progress', 'done', 'new']);
 });
 
 describe('board drag and drop', () => {

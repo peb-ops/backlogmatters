@@ -7,7 +7,6 @@ import type {
   BoardDef,
   BoardFilter,
   BoardKind,
-  Swimlanes,
   Dependency,
   Comment,
   Epic,
@@ -415,7 +414,7 @@ export class Store {
     const boards = (
       this.db
         .prepare(
-          `SELECT id, project_id AS projectId, name, kind, position, filter, swimlanes, cleared_at AS clearedAt
+          `SELECT id, project_id AS projectId, name, kind, position, filter, cleared_at AS clearedAt
            FROM boards WHERE project_id = ? ORDER BY position, id`,
         )
         .all(projectId) as any[]
@@ -451,9 +450,9 @@ export class Store {
   }
 
   /** Replaces the board's config. Columns with an `id` are kept (the route checks they belong to this board); the rest are new. */
-  updateBoard(id: number, data: { name: string; columns: (ColumnInput & { id?: number })[]; filter: BoardFilter; swimlanes: Swimlanes }): void {
+  updateBoard(id: number, data: { name: string; columns: (ColumnInput & { id?: number })[]; filter: BoardFilter }): void {
     this.transaction(() => {
-      this.update('boards', id, { name: data.name, filter: JSON.stringify(data.filter), swimlanes: data.swimlanes });
+      this.update('boards', id, { name: data.name, filter: JSON.stringify(data.filter) });
       this.saveColumns(id, data.columns);
     });
   }

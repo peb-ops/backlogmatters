@@ -1209,72 +1209,341 @@ td.actions button {
 
 /* ---- board ---- */
 
+/* Its own scroll area, so the sticky heads and stories stick inside it. Wider than the page's text column when there is room. */
 .kanban {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  align-items: flex-start;
-  padding-bottom: 8px;
+  --story-width: 300px;
+  --wide: max(100%, min(1600px, 100vw - 60px));
+  --muted: #514d68;
+  --should: #7a4a00;
+  --could: #14588f;
+  --wont: #55606b;
+  --must: #b3261e;
+  --danger: #b3261e;
+  --story-bg: #f1eff8;
+  --row-line: #e2deee;
+  --ring: #d3cee3;
+  --ring-done: #24875a;
+  --bar: #2b2354;
+  --bar-text: #ffffff;
+  --bar-none: #d9d4ea;
+  --bar-none-text: #1d1b2e;
+  --finished: #d5ebdf;
+  --finished-text: #14573a;
+  width: var(--wide);
+  margin-left: calc((100% - var(--wide)) / 2);
+  max-height: calc(100vh - 230px);
+  overflow: auto;
+  padding: 0 14px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.kanban > * {
+  min-width: calc(var(--story-width) + var(--columns) * 214px);
+}
+
+.kind-new {
+  --line: #a9a4bf;
+  --card: #f0eef5;
+}
+
+.kind-todo {
+  --line: #e0a100;
+  --card: #fdf3d7;
+}
+
+.kind-in_progress {
+  --line: #5b3fd1;
+  --card: #e9e4fb;
+}
+
+.kind-done {
+  --line: #24875a;
+  --card: #e8f4ee;
+}
+
+@media (prefers-color-scheme: dark) {
+  .kanban {
+    --muted: #b9b4cf;
+    --should: #ffa94d;
+    --could: #8ccbff;
+    --wont: #b3bcc8;
+    --must: #ff9c9c;
+    --danger: #ff9c9c;
+    --story-bg: #292838;
+    --row-line: #353446;
+    --ring: #4a4860;
+    --ring-done: #4fb384;
+    --bar: #40357a;
+    --bar-none: #35334a;
+    --bar-none-text: #e6e9ef;
+    --finished: #24503c;
+    --finished-text: #c4ecd7;
+  }
+
+  .kind-new {
+    --line: #8d88a8;
+    --card: #2c2b38;
+  }
+
+  .kind-todo {
+    --line: #d9a520;
+    --card: #3b3219;
+  }
+
+  .kind-in_progress {
+    --line: #8f7bf0;
+    --card: #332b5c;
+  }
+
+  .kind-done {
+    --line: #4fb384;
+    --card: #1e3a2d;
+  }
+}
+
+.kanban .num {
+  min-width: 0;
+}
+
+.lane-row {
+  display: grid;
+  grid-template-columns: var(--story-width) repeat(var(--columns), minmax(0, 1fr));
+  column-gap: 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--row-line);
+}
+
+.lane-heads {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 0 0 10px;
+  border: 0;
+  background: var(--surface);
 }
 
 .kanban-column {
-  flex: 0 0 280px;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 230px);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.kanban-cards.drop {
-  outline: 2px dashed var(--accent);
-  outline-offset: -2px;
-  border-radius: 6px;
+  background: var(--surface);
+  border-bottom: 3px solid var(--line, var(--bar));
 }
 
 .kanban-column header {
   display: flex;
-  gap: 8px;
-  padding: 8px 10px;
-  font-weight: 600;
+  gap: 6px;
+  padding: 12px 2px 8px;
+  font-weight: 700;
 }
 
-.over-limit {
+.kanban-column header .num {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.kanban-column header .over-limit {
   color: var(--danger);
+}
+
+.lane + .lane {
+  margin-top: 8px;
+}
+
+/* Buttons keep to one line by default; long titles must wrap. */
+.epic-bar,
+.folded-row,
+.story .card-title {
+  white-space: normal;
+}
+
+.epic-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 8px;
+  padding: 8px 14px 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bar);
+  color: var(--bar-text);
+  text-align: left;
+}
+
+.epic-bar.none {
+  background: var(--bar-none);
+  color: var(--bar-none-text);
+}
+
+.epic-bar strong {
+  min-width: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.epic-bar > span {
+  flex: none;
+}
+
+.epic-bar > .spacer {
+  flex: 1;
+}
+
+.epic-bar .dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.chevron {
+  flex: none;
+}
+
+[aria-expanded='true'] > .chevron {
+  transform: rotate(90deg);
+}
+
+.story-cell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  padding: 10px 14px 12px 4px;
+  background: var(--story-bg);
+  border-radius: 12px;
+}
+
+/* The stories stay in view while scrolling sideways, so each row keeps its name. */
+@media (min-width: 701px) {
+  .lane-row > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+  }
+
+  .folded-name,
+  .epic-bar strong {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: inherit;
+    border-radius: inherit;
+  }
+
+  .epic-bar strong {
+    left: 12px;
+  }
+}
+
+@media (max-width: 700px) {
+  .kanban {
+    --story-width: 240px;
+  }
+}
+
+.story-cell .fold {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.folded-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--story-bg);
+  color: inherit;
+  text-align: left;
+}
+
+.folded-name {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 8px 14px 8px 13px;
+}
+
+.folded-name strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.folded-name .card-facts {
+  flex: none;
+  margin: 0;
+}
+
+.blocks {
+  display: flex;
+  gap: 4px;
+  padding-right: 12px;
+}
+
+.blocks > span {
+  flex: 0 1 48px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--line);
+}
+
+.finished {
+  width: 100%;
+  min-height: 40px;
+  margin-bottom: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--finished);
+  color: var(--finished-text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.lane-cell {
+  min-height: 44px;
 }
 
 .kanban-cards {
   list-style: none;
   margin: 0;
-  padding: 0 8px 8px;
-  min-height: 40px;
-  overflow-y: auto;
+  padding: 0;
+}
+
+.lane-cell.drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
 }
 
 .card-item {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-left-width: 4px;
-  border-radius: 6px;
-  padding: 6px 8px;
-  margin-bottom: 6px;
+  padding: 9px 12px;
+  background: var(--card);
+  border-radius: 10px;
   cursor: pointer;
   touch-action: none;
 }
 
+.card-item + .card-item {
+  margin-top: 6px;
+}
+
 /* Not draggable, so a finger on it can scroll. */
 .card-item.story {
+  position: relative;
+  padding: 0;
+  background: none;
   touch-action: auto;
-}
-
-.card-story {
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.card-item:not(.has-epic) {
-  border-left-color: var(--border);
 }
 
 .card-item.dragging {
@@ -1283,20 +1552,67 @@ td.actions button {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
 }
 
-.card-top,
-.card-bottom {
+.card-main {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  align-items: baseline;
+  gap: 10px;
 }
 
 .card-title {
-  margin: 4px 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card-item.story .card-main {
+  align-items: center;
+}
+
+.story .card-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+
+/* The whole cell opens the story. */
+.story .card-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.card-key,
+.card-facts {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.card-key {
+  flex: none;
+}
+
+.card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 4px;
+}
+
+.card-facts:empty {
+  display: none;
+}
+
+.ring {
+  flex: none;
+  stroke: var(--ring);
+}
+
+.ring .done {
+  stroke: var(--ring-done);
 }
 
 .config-column {
@@ -1365,69 +1681,6 @@ button.pressed {
 
 .filter-groups .check {
   display: flex;
-}
-
-/* ---- swimlanes ---- */
-
-/* Its own scroll area, so the sticky column headers stick inside it. */
-.kanban.lanes {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  max-height: calc(100vh - 230px);
-  overflow: auto;
-}
-
-.lane-row {
-  display: flex;
-  gap: 10px;
-}
-
-.lane-row + .lane-row {
-  margin-top: 6px;
-}
-
-/* The Stories column stays in view while scrolling sideways, so each row keeps its name. */
-@media (min-width: 701px) {
-  .kanban.lanes > * {
-    min-width: max-content;
-  }
-  .lane-row > :first-child,
-  .lane > header {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-  }
-  .lane > header {
-    width: max-content;
-  }
-}
-
-/* Column headers stay visible while scrolling through lanes. */
-.lane-heads {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: var(--bg);
-}
-
-.lane-heads .kanban-column {
-  max-height: none;
-}
-
-.lane > header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-}
-
-.lane-cell {
-  flex: 0 0 280px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding-top: 8px;
 }
 
 /* ---- sprints ---- */

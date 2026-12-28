@@ -76,7 +76,6 @@ const boardConfig = z.object({
     })
     .partial()
     .strict(),
-  swimlanes: z.enum(['none', 'story', 'epic', 'assignee', 'type', 'moscow']),
 });
 
 const labelName = z.string().trim().min(1, 'Label names need 1 to 30 characters').max(30, 'Label names need 1 to 30 characters');

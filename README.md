@@ -27,9 +27,9 @@ The **Board** tab runs the work the backlog plans.
 - **Sprints:** a Scrum board shows the active sprint (a release you start), with Start sprint, Complete sprint (unfinished items
   move to the next planned release or the backlog) and a burndown chart. Completed sprints keep their burndown on the Plan tab.
 - **Kanban:** Clear done hides finished cards from that board; they stay in the backlog.
-- **Filters and swimlanes:** a saved filter per board (type, epic, assignee, label, MoSCoW), quick filters (search, only mine,
-  only bugs), and rows by story (the default), epic, assignee, type or MoSCoW. By story, each story has its
-  tasks beside it; by epic, those rows are grouped per epic.
+- **Filters and rows:** a saved filter per board (type, epic, assignee, label, MoSCoW), quick filters (search, only mine,
+  only bugs), and rows that arrange themselves:
+  each story has its tasks beside it, grouped per epic if the project has epics. Rows fold; finished work starts folded.
 - **Collaboration:** assignees, labels, comments, and an activity history on every item.
 
 ## Quick start
