@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Item, Release, ReleaseStatus } from '../../../shared/types';
 import { api } from '../api';
 import { points, type ProjectCtx } from '../board';
-import { MOSCOW, MOSCOW_LABEL, MUST_SHARE_LIMIT, sizeOf } from '../../../shared/logic';
+import { MOSCOW, MOSCOW_LABEL, MUST_SHARE_LIMIT, counted, sizeOf } from '../../../shared/logic';
 import { Field, Modal, MoscowChip, toNumber } from '../ui';
 import { BurndownDialog } from '../Burndown';
 
@@ -37,10 +37,10 @@ export function Plan({ ctx }: { ctx: ProjectCtx }) {
 function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?: Release; onEdit?: () => void }) {
   const { ctx, release, items } = props;
   const [chart, setChart] = useState(false);
-  const used = points(items);
-  const unestimated = items.filter((i) => i.effort == null).length;
+  const used = points(items, ctx.board.items);
+  const unestimated = counted(items, ctx.board.items).filter((i) => i.effort == null).length;
   const over = release?.capacity != null && used > release.capacity;
-  const split = MOSCOW.map((moscow) => ({ moscow, pts: points(items.filter((i) => i.moscow === moscow)) })).filter((s) => s.pts > 0);
+  const split = MOSCOW.map((moscow) => ({ moscow, pts: points(items.filter((i) => i.moscow === moscow), ctx.board.items) })).filter((s) => s.pts > 0);
   const categorised = split.reduce((sum, s) => sum + s.pts, 0);
   const mustShare = release?.capacity ? (split.find((s) => s.moscow === 'must')?.pts ?? 0) / release.capacity : 0;
 

@@ -45,6 +45,7 @@ export async function accounts({ page, base, step }) {
     await modal.locator('input').first().fill('Shared Things');
     await page.getByRole('button', { name: 'Create project' }).click();
     await page.locator('.tabs').waitFor();
+    await page.getByLabel('Type', { exact: true }).selectOption('story');
     await page.getByPlaceholder('Add an item and press Enter').fill('First item');
     await page.keyboard.press('Enter');
     await page.locator('ol.rows li').first().waitFor();

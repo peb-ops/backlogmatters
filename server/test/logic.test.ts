@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { burndown, bySuggestion, computeIssues, buildLanes, effectiveUrgency, groupByColumn, laneKey, matchesFilter, moveInRanking, score, similarTitles, sizeOf, statusOnDrop, templateColumns, wouldCreateCycle } from '../../shared/logic';
+import { burndown, bySuggestion, computeIssues, counted, buildLanes, effectiveUrgency, groupByColumn, laneKey, matchesFilter, moveInRanking, score, similarTitles, sizeOf, statusOnDrop, templateColumns, wouldCreateCycle } from '../../shared/logic';
 import type { Item, Release } from '../../shared/types';
 import { migrate } from '../src/db';
 import { Store } from '../src/store';
@@ -434,13 +434,27 @@ describe('csv', () => {
   });
 });
 
+describe('counted', () => {
+  it('leaves out a story with tasks, wherever its tasks are, and keeps one without', () => {
+    const all = [item({ id: 1 }), item({ id: 2, type: 'task', storyId: 1, releaseId: 9 }), item({ id: 3 })];
+    expect(counted(all, all).map((i) => i.id)).toEqual([2, 3]);
+    expect(counted([all[0]], all)).toEqual([]);
+  });
+
+  it('does not ask for the size of a story with tasks', () => {
+    const story = item({ id: 1, effort: null });
+    expect(kinds([story])).toContain('1:unestimated');
+    expect(kinds([story, item({ id: 2, type: 'task', storyId: 1, title: 'Other' })])).not.toContain('1:unestimated');
+  });
+});
+
 describe('burndown', () => {
   const sprint = { id: 7, startDate: '2026-03-01', endDate: '2026-03-10' };
   const utc = (iso: string) => iso.slice(0, 10);
   const at = (day: number) => `2026-03-${String(day).padStart(2, '0')}T12:00:00Z`;
   type Ev = Parameters<typeof burndown>[2][number];
   const done = (itemId: number, day: number): Ev => ({ itemId, at: at(day), field: 'status', oldValue: { text: 'Doing', category: 'in_progress' }, newValue: { text: 'Done', category: 'done' } });
-  const tenItems = Array.from({ length: 10 }, (_, k) => ({ id: k + 1, releaseId: 7, category: 'done' as const, effort: 3 }));
+  const tenItems = Array.from({ length: 10 }, (_, k) => ({ id: k + 1, releaseId: 7, storyId: null, category: 'done' as const, effort: 3 }));
   const tenDone = tenItems.map((i) => done(i.id, i.id));
   const remaining = (points: ReturnType<typeof burndown>) => points!.map((p) => p.remaining);
 
@@ -452,8 +466,8 @@ describe('burndown', () => {
   });
 
   it('rises on the day an item is added, and falls when one is removed', () => {
-    const added = { id: 20, releaseId: 7, category: 'todo' as const, effort: 5 };
-    const removed = { id: 21, releaseId: null, category: 'todo' as const, effort: 2 };
+    const added = { id: 20, releaseId: 7, storyId: null, category: 'todo' as const, effort: 5 };
+    const removed = { id: 21, releaseId: null, storyId: null, category: 'todo' as const, effort: 2 };
     const events: Ev[] = [
       ...tenDone,
       { itemId: 20, at: at(3), field: 'release', oldValue: null, newValue: { id: 7, text: 'S' } },
@@ -466,9 +480,9 @@ describe('burndown', () => {
 
   it('follows reopening, resizing and creation, and stops at today', () => {
     const items = [
-      { id: 1, releaseId: 7, category: 'in_progress' as const, effort: 3 },
-      { id: 2, releaseId: 7, category: 'todo' as const, effort: 5 },
-      { id: 3, releaseId: 7, category: 'todo' as const, effort: 1 },
+      { id: 1, releaseId: 7, storyId: null, category: 'in_progress' as const, effort: 3 },
+      { id: 2, releaseId: 7, storyId: null, category: 'todo' as const, effort: 5 },
+      { id: 3, releaseId: 7, storyId: null, category: 'todo' as const, effort: 1 },
     ];
     const events: Ev[] = [
       done(1, 2),
@@ -481,8 +495,8 @@ describe('burndown', () => {
 
   it('counts what was planned on the start day, but not what was already done', () => {
     const items = [
-      { id: 1, releaseId: 7, category: 'todo' as const, effort: 5 },
-      { id: 2, releaseId: 7, category: 'done' as const, effort: 8 },
+      { id: 1, releaseId: 7, storyId: null, category: 'todo' as const, effort: 5 },
+      { id: 2, releaseId: 7, storyId: null, category: 'done' as const, effort: 8 },
     ];
     const events: Ev[] = [{ itemId: 1, at: '2026-03-01T09:00:00Z', field: 'release', oldValue: null, newValue: { id: 7, text: 'S' } }];
     expect(remaining(burndown(sprint, items, events, '2026-03-02', utc))!.slice(0, 3)).toEqual([5, 5, 5]);
@@ -490,14 +504,29 @@ describe('burndown', () => {
 
   it('counts an item taken out on the start day in the starting total, then drops it', () => {
     const items = [
-      { id: 1, releaseId: 7, category: 'todo' as const, effort: 5 },
-      { id: 2, releaseId: null, category: 'todo' as const, effort: 3 },
+      { id: 1, releaseId: 7, storyId: null, category: 'todo' as const, effort: 5 },
+      { id: 2, releaseId: null, storyId: null, category: 'todo' as const, effort: 3 },
     ];
     const events: Ev[] = [
       { itemId: 2, at: '2026-03-01T09:00:00Z', field: 'release', oldValue: null, newValue: { id: 7, text: 'S' } },
       { itemId: 2, at: '2026-03-01T15:00:00Z', field: 'release', oldValue: { id: 7, text: 'S' }, newValue: null },
     ];
     expect(remaining(burndown(sprint, items, events, '2026-03-02', utc))!.slice(0, 3)).toEqual([8, 5, 5]);
+  });
+
+  it('counts a story until it is split into tasks, then the tasks', () => {
+    const items = [
+      { id: 1, releaseId: 7, storyId: null, category: 'in_progress' as const, effort: 8 },
+      { id: 2, releaseId: 7, storyId: 1, category: 'done' as const, effort: 2 },
+      { id: 3, releaseId: 7, storyId: 1, category: 'todo' as const, effort: 3 },
+    ];
+    const events: Ev[] = [
+      { itemId: 2, at: at(3), field: 'created', oldValue: null, newValue: { text: 'New', category: 'todo' } },
+      { itemId: 3, at: at(3), field: 'story', oldValue: null, newValue: { id: 1, text: 'Big' } },
+      { itemId: 3, at: at(3), field: 'release', oldValue: null, newValue: { id: 7, text: 'S' } },
+      done(2, 4),
+    ];
+    expect(remaining(burndown(sprint, items, events, '2026-03-05', utc))!.slice(0, 6)).toEqual([8, 8, 8, 5, 3, 3]);
   });
 
   it('needs both dates', () => {

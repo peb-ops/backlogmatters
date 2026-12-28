@@ -442,4 +442,45 @@ export async function ticket({ page, base, step }) {
     assert.equal(await cardTitles(all), 'Pack bags,Plan a trip');
     await card('Plan a trip').getByText('2 of 2 done').waitFor({ timeout: 3000 });
   });
+
+  await step('points of a story with tasks are counted once', async () => {
+    const { id, story, task } = await storyBoard('Story points', 'SCD');
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const release = await api('POST', `/projects/${id}/releases`, { name: 'Week 1', status: 'active', capacity: 8, startDate: day(-1), endDate: day(3) });
+    await api('PATCH', `/items/${story.id}`, { releaseId: release.id, effort: 8, moscow: 'must' });
+    await api('PATCH', `/items/${task.id}`, { releaseId: release.id, effort: 3, moscow: 'must' });
+    const loose = await api('POST', `/projects/${id}/items`, { title: 'Whole story', type: 'story', effort: 1, releaseId: release.id });
+    const tab = (name) => page.locator('.tabs a', { hasText: name }).click();
+    await page.reload();
+    await tab('Plan');
+    const plan = page.locator('section.column', { has: page.locator('h2', { hasText: 'Week 1' }) });
+    await plan.getByText('4 pt of 8 capacity', { exact: true }).waitFor({ timeout: 3000 });
+    await plan.getByText('Must 3 pt', { exact: true }).waitFor({ timeout: 3000 });
+    assert.equal(await plan.getByText('Must-haves take').count(), 0);
+    await plan.getByRole('button', { name: 'Burndown' }).click();
+    await modal.getByRole('img', { name: /^4 of \d+ points remaining/ }).waitFor({ timeout: 3000 });
+    await closeTicket();
+    await tab('Epics');
+    await page.getByText('0 of 0 pt').waitFor({ timeout: 3000 });
+    await tab('Board');
+    await page.getByRole('button', { name: 'New board' }).click();
+    await modal.getByLabel('Name').fill('Sprints');
+    await modal.getByLabel(/^Scrum/).check();
+    await modal.getByRole('button', { name: 'Create' }).click();
+    await page.locator('.sprint-bar').getByText('0 / 4 points done').waitFor({ timeout: 3000 });
+    await card('Plan a trip').click();
+    await modal.getByText('Its tasks carry the points').waitFor({ timeout: 3000 });
+    await closeTicket();
+    assert.equal((await api('GET', `/items/${loose.id}`)).effort, 1);
+  });
+
+  await step('a new item in the backlog starts as a task', async () => {
+    const { id } = await api('POST', '/projects', { name: 'Quick add', key: 'SCE' });
+    await page.goto(`${base}/#/p/${id}/backlog`);
+    await page.getByPlaceholder('Add an item and press Enter').fill('Quick one');
+    await page.keyboard.press('Enter');
+    await page.locator('ol.rows li', { hasText: 'Quick one' }).waitFor({ timeout: 3000 });
+    const { items } = await api('GET', `/projects/${id}/items`);
+    assert.deepEqual(items.map((i) => [i.title, i.type]), [['Quick one', 'task']]);
+  });
 }

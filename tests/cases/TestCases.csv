@@ -31,3 +31,5 @@ Stories-FitsPhone,BM-13,npm run build; Edge or Chrome,"At 390 px wide the task l
 Stories-ColumnOnBoard,BM-14,npm run build; Edge or Chrome,"Stories sit in a fixed first column with progress such as 1 of 2 done, or No tasks yet; a task card names its story"
 Stories-NotDraggable,BM-14,npm run build; Edge or Chrome,"A story stays in its column when dragged by mouse or keyboard; moving its last open task to Done completes its progress"
 Stories-BoardFilters,BM-14,npm run build; Edge or Chrome,"Search, quick and saved filters, swimlanes and Clear done include stories; a sprint board shows a story when one of its tasks is in the sprint"
+Stories-PointsCountedOnce,BM-15,npm run build; Edge or Chrome,"Plan, Must share, sprint bar, burndown and epic totals count the tasks and not their story; a story without tasks still counts"
+Stories-NewItemIsTask,BM-15,npm run build; Edge or Chrome,"An item typed in the backlog is saved as a task unless another type is chosen"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { burndown, localDay } from '../../shared/logic';
+import { burndown, counted, localDay } from '../../shared/logic';
 import type { ItemEvent, Release } from '../../shared/types';
 import { api } from './api';
 import type { ProjectCtx } from './board';
@@ -20,7 +20,7 @@ export function BurndownDialog({ ctx, release, onClose }: { ctx: ProjectCtx; rel
 
   const today = localDay(Date.now());
   const points = events && burndown(release, ctx.board.items, events, today);
-  const unsized = ctx.board.items.filter((i) => i.releaseId === release.id && i.effort == null).length;
+  const unsized = counted(ctx.board.items, ctx.board.items).filter((i) => i.releaseId === release.id && i.effort == null).length;
   return (
     <Modal title={`Burndown: ${release.name}`} onClose={onClose}>
       {!dated ? (

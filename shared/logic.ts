@@ -206,6 +206,12 @@ export function wouldCreateCycle(deps: Dependency[], blockerId: number, blockedI
   return false;
 }
 
+/** The items whose size counts: a story with tasks is left out, because its tasks carry the work. `all` is the whole project. */
+export function counted<T extends Pick<Item, 'id'>>(items: T[], all: Pick<Item, 'storyId'>[]): T[] {
+  const withTasks = new Set(all.map((i) => i.storyId));
+  return items.filter((i) => !withTasks.has(i.id));
+}
+
 /** Grooming and dependency problems for the open items of one project. */
 export function computeIssues(
   items: Item[],
@@ -215,13 +221,14 @@ export function computeIssues(
 ): Issue[] {
   const issues: Issue[] = [];
   const open = items.filter((i) => i.category !== 'done');
+  const needsSize = new Set(counted(open, items));
 
   const today = new Date(now).toISOString().slice(0, 10);
   for (const i of open) {
     // Won't-haves are parked on purpose, so they are not expected to be groomed.
     if (i.moscow === 'wont') continue;
     if (i.moscow == null) issues.push({ itemId: i.id, kind: 'no_moscow', detail: 'No MoSCoW category' });
-    if (i.effort == null) issues.push({ itemId: i.id, kind: 'unestimated', detail: 'No size estimate' });
+    if (i.effort == null && needsSize.has(i)) issues.push({ itemId: i.id, kind: 'unestimated', detail: 'No size estimate' });
     if (i.type === 'story' && !i.acceptanceCriteria.trim())
       issues.push({ itemId: i.id, kind: 'missing_ac', detail: 'Story has no acceptance criteria' });
     if (i.type === 'story' && i.epicId == null)
@@ -299,15 +306,15 @@ const addDays = (day: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-type ItemState = { exists: boolean; releaseId: number | null; category: StatusCategory | undefined; effort: number | null };
+type ItemState = { exists: boolean; releaseId: number | null; storyId: number | null; category: StatusCategory | undefined; effort: number | null };
 
 /**
  * Remaining points at the end of each sprint day, rebuilt by undoing history newer than that day from each item's current
- * state. Items with no history keep their current state. Returns null when the release has no dates.
+ * state. Items with no history keep their current state. A story counts until the day it gets tasks. Returns null when the release has no dates.
  */
 export function burndown(
   release: Pick<Release, 'id' | 'startDate' | 'endDate'>,
-  items: Pick<Item, 'id' | 'releaseId' | 'category' | 'effort'>[],
+  items: Pick<Item, 'id' | 'releaseId' | 'storyId' | 'category' | 'effort'>[],
   events: Pick<ItemEvent, 'itemId' | 'at' | 'field' | 'oldValue' | 'newValue'>[],
   today: string,
   dayOf: (iso: string) => string = localDay,
@@ -319,23 +326,25 @@ export function burndown(
   for (const list of byItem.values()) list.sort((a, b) => b.e.at.localeCompare(a.e.at));
 
   const state = (item: (typeof items)[number], day: string): ItemState => {
-    const s: ItemState = { exists: true, releaseId: item.releaseId, category: item.category, effort: item.effort };
+    const s: ItemState = { exists: true, releaseId: item.releaseId, storyId: item.storyId, category: item.category, effort: item.effort };
     for (const { day: d, e } of byItem.get(item.id) ?? []) {
       if (d <= day) break;
       if (e.field === 'created') s.exists = false;
       else if (e.field === 'status') s.category = e.oldValue?.category;
       else if (e.field === 'release') s.releaseId = e.oldValue?.id ?? null;
       else if (e.field === 'size') s.effort = e.oldValue?.points ?? null;
+      else if (e.field === 'story') s.storyId = e.oldValue?.id ?? null;
     }
     return s;
   };
   const open = (s: ItemState) => s.exists && s.releaseId === release.id && s.category !== 'done';
-  const remainingAt = (day: string) => items.reduce((n, i) => (open(state(i, day)) ? n + (state(i, day).effort ?? 0) : n), 0);
+  const countedOn = (day: string) => counted(items, items.map((i) => state(i, day)).filter((s) => s.exists));
+  const remainingAt = (day: string) => countedOn(day).reduce((n, i) => (open(state(i, day)) ? n + (state(i, day).effort ?? 0) : n), 0);
 
   // Starting total: anything in the sprint at some point on the start day (planning often happens that day), unless it was
   // already done before the day began. A removal that day then shows as a drop on day 1.
   const before = addDays(startDate, -1);
-  const start = items.reduce((n, i) => {
+  const start = countedOn(startDate).reduce((n, i) => {
     const [earlier, planned] = [state(i, before), state(i, startDate)];
     const joined = (byItem.get(i.id) ?? []).some(({ day, e }) => day === startDate && e.field === 'release' && e.newValue?.id === release.id);
     const inSprint = (earlier.exists && earlier.releaseId === release.id) || (planned.exists && planned.releaseId === release.id) || joined;

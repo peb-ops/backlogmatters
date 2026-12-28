@@ -41,7 +41,7 @@ export function Epics({ ctx }: { ctx: ProjectCtx }) {
                 <div style={{ width: `${percent}%` }} />
               </div>
               <p className="meta">
-                {done.length} of {items.length} items done · {points(done)} of {points(items)} pt
+                {done.length} of {items.length} items done · {points(done, board.items)} of {points(items, board.items)} pt
               </p>
             </section>
           );

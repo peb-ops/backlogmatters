@@ -676,16 +676,21 @@ export class Store {
     this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
   }
 
-  /** Status, release, size and created events of the items now in the release or ever moved in or out of it. */
+  /** History for the burndown: of the items now in the release or ever moved in or out of it, and of the tasks those stories have or had. */
   listReleaseEvents(releaseId: number): ItemEvent[] {
     return (
       this.db
         .prepare(
-          `SELECT id, item_id AS itemId, user_id AS userId, NULL AS userName, at, field, old_value AS oldValue, new_value AS newValue
-           FROM item_events WHERE field IN ('created', 'status', 'release', 'size') AND item_id IN (
+          `WITH planned AS (
              SELECT id FROM items WHERE release_id = @r
              UNION SELECT item_id FROM item_events WHERE field = 'release'
                AND (json_extract(old_value, '$.id') = @r OR json_extract(new_value, '$.id') = @r))
+           SELECT id, item_id AS itemId, user_id AS userId, NULL AS userName, at, field, old_value AS oldValue, new_value AS newValue
+           FROM item_events WHERE field IN ('created', 'status', 'release', 'size', 'story') AND item_id IN (
+             SELECT id FROM planned
+             UNION SELECT id FROM items WHERE story_id IN planned
+             UNION SELECT item_id FROM item_events WHERE field = 'story'
+               AND (json_extract(old_value, '$.id') IN planned OR json_extract(new_value, '$.id') IN planned))
            ORDER BY at, id`,
         )
         .all({ r: releaseId }) as any[]

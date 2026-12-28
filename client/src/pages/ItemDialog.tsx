@@ -409,6 +409,7 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
         )}
         {blocking.length > 0 && <p className="muted">Blocks: {blocking.map((b) => ctx.itemKey(b)).join(', ')}</p>}
         <p className="muted">
+          {size && tasks.length > 0 && 'Its tasks carry the points, so its own size is not added to totals. '}
           {size && form.effort !== size.points && `Imported estimate of ${form.effort} points, shown as ${size.name}. `}
           {formScore != null
             ? `Suggested score ${formScore}: benefit for the work involved. Higher is better.`

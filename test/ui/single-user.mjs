@@ -54,16 +54,6 @@ export async function singleUser({ page, base, step, outDir }) {
       await page.locator('ol.rows li', { hasText: t }).waitFor({ timeout: 3000 });
     }
     assert((await rows.count()) === titles.length, `expected ${titles.length} rows`);
-    // Stories keep to their own column on the board; the steps below move cards between columns.
-    await page.evaluate(async () => {
-      const headers = { 'content-type': 'application/json', 'x-requested-with': 'bm' };
-      for (let id = 1; id <= 6; id++) {
-        const res = await fetch(`/api/items/${id}`, { method: 'PATCH', headers, body: '{"type":"task"}' });
-        if (!res.ok) throw new Error(`item ${id}: ${res.status}`);
-      }
-    });
-    await page.reload();
-    await rows.first().waitFor();
   });
 
   await step('create an epic', async () => {

@@ -13,7 +13,7 @@ export function SprintBar({ ctx, sprint }: { ctx: ProjectCtx; sprint: Release })
   const [completing, setCompleting] = useState(false);
   const [chart, setChart] = useState(false);
   const items = ctx.board.items.filter((i) => i.releaseId === sprint.id);
-  const done = points(items.filter((i) => i.category === 'done'));
+  const done = points(items.filter((i) => i.category === 'done'), ctx.board.items);
   return (
     <div className="sprint-bar">
       <strong>{sprint.name}</strong>
@@ -23,7 +23,7 @@ export function SprintBar({ ctx, sprint }: { ctx: ProjectCtx; sprint: Release })
         </span>
       )}
       <span className="num" title="Done points of all points in the sprint">
-        {done} / {points(items)} points done
+        {done} / {points(items, ctx.board.items)} points done
       </span>
       <span className="spacer" />
       <button onClick={() => setChart(true)}>Burndown</button>

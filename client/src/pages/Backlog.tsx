@@ -106,7 +106,7 @@ export function Backlog({ ctx }: { ctx: ProjectCtx }) {
 
 function QuickAdd({ ctx }: { ctx: ProjectCtx }) {
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<ItemType>('story');
+  const [type, setType] = useState<ItemType>('task');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;

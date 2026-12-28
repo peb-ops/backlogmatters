@@ -1,3 +1,4 @@
+import { counted } from '../../shared/logic';
 import type { Board, Issue, IssueKind, Item, User } from '../../shared/types';
 
 /** Everything a project tab needs: the loaded data plus the actions shared by all tabs. */
@@ -52,4 +53,5 @@ export const initials = (name: string) =>
     .map((w) => w[0].toUpperCase())
     .join('');
 
-export const points =(items: Item[]) => items.reduce((sum, i) => sum + (i.effort ?? 0), 0);
+/** Total size of some of a project's items. `all` is every item of the project, to tell which stories have tasks. */
+export const points = (items: Item[], all: Item[]) => counted(items, all).reduce((sum, i) => sum + (i.effort ?? 0), 0);

@@ -147,6 +147,22 @@ it('imports an export that has story changes in its history', async () => {
   expect(await res.json()).toMatchObject({ items: 3 });
 });
 
+it('gives the burndown the history of tasks outside the sprint, also after they left the story', async () => {
+  const release = (await call('POST', `/projects/${pid}/releases`, { name: 'S1' })).data;
+  await call('PATCH', `/items/${story.id}`, { releaseId: release.id });
+  const current = await task();
+  const former = await task();
+  await call('PATCH', `/items/${former.id}`, { storyId: null });
+  const unrelated = await add('task');
+  const res = await fetch(`${base.replace('/v1', '')}/projects/${pid}/releases/${release.id}/history`);
+  expect(res.status).toBe(200);
+  const events = (await res.json()) as ItemEvent[];
+  const ids = events.map((e) => e.itemId);
+  expect(ids).toEqual(expect.arrayContaining([story.id, current.id, former.id]));
+  expect(ids).not.toContain(unrelated.id);
+  expect(events.find((e) => e.field === 'story')).toMatchObject({ itemId: former.id, oldValue: { id: story.id }, newValue: null });
+});
+
 it('upgrades an old database without touching its items', () => {
   const db = new Database(':memory:');
   db.pragma('foreign_keys = ON');
