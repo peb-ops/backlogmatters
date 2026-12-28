@@ -69,11 +69,14 @@ export async function singleUser({ page, base, step, outDir }) {
   async function editItem(title, { moscow, urgency, size, epic, due }) {
     await page.locator('ol.rows li .title', { hasText: title }).click();
     await modal.waitFor();
-    const group = (i) => modal.locator('[role=radiogroup]').nth(i);
-    if (moscow) await group(0).getByRole('radio', { name: new RegExp(`^${moscow}`) }).click();
-    if (urgency) await group(1).getByRole('radio', { name: new RegExp(`^${urgency}`) }).click();
-    if (size) await group(2).getByRole('radio', { name: new RegExp(`^${size}\\b`) }).click();
-    if (epic) await modal.locator('select').nth(2).selectOption({ label: epic });
+    const pick = async (fact, option) => {
+      await modal.getByRole('button', { name: new RegExp(`^${fact}`) }).click();
+      await modal.getByRole('menuitemradio', { name: new RegExp(`^${option}\\b`) }).click();
+    };
+    if (moscow) await pick('Priority', moscow);
+    if (urgency) await pick('Urgency', urgency);
+    if (size) await pick('Size', size);
+    if (epic) await modal.getByLabel('Epic').selectOption({ label: epic });
     if (due) await modal.locator('input[type=date]').fill(due);
     await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
@@ -454,7 +457,7 @@ export async function singleUser({ page, base, step, outDir }) {
   await step('add a blocker', async () => {
     await page.locator('ol.rows li .title', { hasText: 'Checkout page' }).click();
     await modal.getByLabel('Add a blocker').selectOption({ label: 'WS-2 Payment provider integration' });
-    await modal.getByText('Nothing blocks this item.').waitFor({ state: 'detached', timeout: 3000 });
+    await modal.getByRole('button', { name: 'Remove blocker WS-2' }).waitFor({ timeout: 3000 });
     await modal.getByRole('button', { name: 'Close' }).click();
     await page.locator('ol.rows li', { hasText: 'Checkout page' }).getByText('Blocked').waitFor();
   });
@@ -560,7 +563,7 @@ export async function singleUser({ page, base, step, outDir }) {
     const key = (await results.locator('.title .muted').innerText()).trim();
     await results.locator('a.title').click();
     await modal.waitFor({ timeout: 3000 });
-    assert((await modal.locator('input').first().inputValue()) === 'Payment provider integration', 'the wrong item opened');
+    assert((await modal.getByLabel('Title').inputValue()) === 'Payment provider integration', 'the wrong item opened');
     await page.keyboard.press('Escape');
     await modal.waitFor({ state: 'detached', timeout: 3000 });
     await page.goBack();

@@ -484,42 +484,46 @@ a.card.project h2 {
   color: var(--should);
 }
 
-.choice {
-  margin: 12px 0;
+.menu {
+  position: relative;
 }
 
-.choice-label {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 4px;
+.menu-list {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 290px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
 }
 
-.choice-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 6px;
-}
-
-.choice-options button {
+.menu-list button {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-color: transparent;
+  background: none;
   text-align: left;
   white-space: normal;
-  padding: 8px 10px;
-  border-left: 4px solid var(--tone, var(--accent));
 }
 
-.choice-options button small {
+.menu-list button:hover,
+.menu-list button[aria-checked='true'] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.menu-list small {
+  display: block;
   color: var(--muted);
-  font-size: 12px;
-}
-
-.choice-options button.selected {
-  border-color: var(--tone, var(--accent));
-  box-shadow: inset 0 0 0 1px var(--tone, var(--accent));
-  background: color-mix(in srgb, var(--tone, var(--accent)) 12%, var(--surface));
+  font-size: 13px;
 }
 
 .meter.stacked {
@@ -855,6 +859,232 @@ td.actions button {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* The item dialog: title and text on the left, facts in a tinted column on the right. */
+.modal.ticket {
+  --side: 250px;
+  max-width: 860px;
+  display: grid;
+  grid-template: auto auto 1fr / minmax(0, 1fr) var(--side);
+  padding: 0;
+  background: linear-gradient(to left, var(--bg) var(--side), var(--surface) var(--side));
+}
+
+.ticket > header {
+  grid-column: 1 / -1;
+  padding: 10px 12px 0 24px;
+}
+
+.ticket > header h2 {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.ticket fieldset {
+  min-width: 0;
+}
+
+.ticket-title,
+.work {
+  grid-column: 1;
+  padding: 0 24px;
+}
+
+.work {
+  min-width: 0;
+  padding-bottom: 24px;
+}
+
+.facts {
+  grid-area: 2 / 2 / span 2;
+  padding: 4px 12px 20px;
+}
+
+.ticket textarea {
+  display: block;
+  width: 100%;
+  field-sizing: content;
+  resize: vertical;
+}
+
+/* Text and facts look like text until they are pointed at or edited. */
+.ticket-title textarea,
+.work fieldset textarea {
+  margin-left: -10px;
+  width: calc(100% + 20px);
+  border-color: transparent;
+}
+
+.ticket-title textarea {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  resize: none;
+}
+
+.work fieldset textarea {
+  line-height: 1.55;
+}
+
+.fact {
+  display: block;
+  min-width: 0;
+  margin-bottom: 4px;
+}
+
+.fact > span:first-child {
+  display: block;
+  padding-left: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fact > small {
+  display: block;
+  padding-left: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fact > select,
+.fact > input,
+.fact .menu > button,
+.fact .tokens input {
+  width: 100%;
+  min-height: 34px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+/* Browsers indent the text of a select by 4px more than that of a button. */
+.fact > select {
+  padding-left: 6px;
+}
+
+.fact .unset,
+.fact > select:not(.status):has(option[value='']:checked) {
+  color: var(--muted);
+}
+
+.fact .tokens {
+  padding-left: 10px;
+}
+
+.fact .tokens input {
+  margin-left: -10px;
+}
+
+.fact option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.ticket fieldset:enabled :is(textarea, select, input, .menu > button):hover {
+  border-color: var(--border);
+}
+
+.ticket fieldset :is(textarea, select, input):focus {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+/* View only: still easy to read. */
+.ticket fieldset:disabled :is(textarea, select, input, button) {
+  opacity: 1;
+  color: var(--text);
+  -webkit-text-fill-color: var(--text);
+}
+
+.ticket fieldset:disabled select {
+  appearance: none;
+  padding-left: 10px;
+}
+
+.fact > select.status,
+.fact > select.status:focus {
+  margin: 2px 0 6px;
+  min-height: 40px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.ticket fieldset:disabled .tokens button,
+.ticket fieldset:disabled .tokens .chip ~ input {
+  display: none;
+}
+
+.ticket fieldset:disabled select.status {
+  color: var(--accent-text);
+  -webkit-text-fill-color: var(--accent-text);
+}
+
+.fact [class*='moscow-']::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.fact .menu-list button > span:first-child {
+  flex: 1;
+}
+
+/* An empty date shows a pattern such as mm/dd/yyyy; say "Not set" until it is edited. */
+.fact input.unset {
+  display: inline-flex;
+  align-items: center;
+}
+
+.fact input.unset:not(:focus)::before {
+  content: 'Not set';
+  flex: 1;
+}
+
+.fact input.unset:not(:focus)::-webkit-datetime-edit {
+  display: none;
+}
+
+.blocker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 10px;
+  color: var(--warn);
+}
+
+@media (max-width: 700px) {
+  .modal.ticket {
+    grid-template: auto / minmax(0, 1fr);
+    background: var(--surface);
+  }
+  .facts {
+    grid-area: auto;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 8px;
+    margin: 8px 0;
+    background: var(--bg);
+  }
+  /* As wide as the card, so a menu never runs off the screen. */
+  .facts .menu {
+    position: static;
+  }
+  .facts .menu-list {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
 }
 
 /* Stays in the page while empty, so screen readers announce what appears in it. */

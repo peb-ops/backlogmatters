@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { MOSCOW, MOSCOW_ABOUT, MOSCOW_LABEL, MUST_SHARE_LIMIT, SIZES, URGENCIES, URGENCY_ABOUT, URGENCY_LABEL } from '../../shared/logic';
 import type { Label, Moscow } from '../../shared/types';
 import { initials } from './board';
 
-export function Modal(props: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal(props: { title: string; className?: string; actions?: ReactNode; onClose: () => void; children: ReactNode }) {
   const { onClose } = props;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -12,9 +12,10 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
   }, [onClose]);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={props.title}>
+      <div className={`modal ${props.className ?? ''}`} role="dialog" aria-modal="true" aria-label={props.title}>
         <header>
           <h2>{props.title}</h2>
+          {props.actions}
           <button className="ghost" onClick={onClose} aria-label="Close">
             ✕
           </button>
@@ -35,41 +36,81 @@ export function Field(props: { label: string; children: ReactNode; hint?: string
   );
 }
 
-export interface ChoiceOption<T> {
-  value: T;
+export interface MenuOption {
   label: string;
-  about: string;
+  about?: string;
   className?: string;
+  /** Left out for an action, which is never "chosen". */
+  checked?: boolean;
+  onPick: () => void;
 }
 
-/** A row of described cards to pick one from. Picking the selected card again clears the choice. */
-export function Choice<T extends string | number>(props: {
-  label: string;
-  value: T | null;
-  options: ChoiceOption<T>[];
-  onChange: (value: T | null) => void;
-}) {
+/** A button that opens a list of described options. */
+export function Menu(props: { name: string; value?: string; className?: string; options: MenuOption[]; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const items = () => [...root.current!.querySelectorAll<HTMLButtonElement>('[role^=menuitem]')];
+  const close = () => {
+    setOpen(false);
+    trigger.current!.focus();
+  };
+  useEffect(() => {
+    if (open) (items().find((i) => i.getAttribute('aria-checked') === 'true') ?? items()[0]).focus();
+  }, [open]);
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (!open) return;
+    if (e.key === 'Escape') {
+      // Only closes the menu, not the dialog around it.
+      e.stopPropagation();
+      return close();
+    }
+    const list = items();
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1 + list.length, Home: 0, End: list.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    list[to % list.length].focus();
+  };
+
   return (
-    <div className="choice" role="radiogroup" aria-label={props.label}>
-      <span className="choice-label">{props.label}</span>
-      <div className="choice-options">
-        {props.options.map((o) => {
-          const selected = props.value === o.value;
-          return (
+    <div className="menu" ref={root} onKeyDown={onKeyDown} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
+      <button
+        ref={trigger}
+        type="button"
+        className={props.className}
+        aria-label={props.value === undefined ? props.name : `${props.name}: ${props.value}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {props.children}
+      </button>
+      {open && (
+        // Focusable, because Safari does not focus a clicked button and the menu would close before the click.
+        <div className="menu-list" role="menu" aria-label={props.name} tabIndex={-1}>
+          {props.options.map((o) => (
             <button
-              key={o.value}
+              key={o.label}
               type="button"
-              role="radio"
-              aria-checked={selected}
-              className={`${o.className ?? ''} ${selected ? 'selected' : ''}`}
-              onClick={() => props.onChange(selected ? null : o.value)}
+              role={o.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={o.checked}
+              className={o.className}
+              onClick={() => {
+                close();
+                if (!o.checked) o.onPick();
+              }}
             >
-              <strong>{o.label}</strong>
-              <small>{o.about}</small>
+              <span>
+                <strong>{o.label}</strong>
+                {o.about && <small>{o.about}</small>}
+              </span>
+              {o.checked && <span aria-hidden="true">✓</span>}
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -141,7 +182,7 @@ export function TokenInput(props: { label: string; values: string[]; suggestions
         aria-label={props.label}
         list={listId}
         maxLength={30}
-        placeholder={props.values.length >= props.max ? `At most ${props.max}` : 'Add…'}
+        placeholder={props.values.length >= props.max ? `At most ${props.max}` : props.values.length ? 'Add…' : 'Not set'}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onBlur={add}

@@ -15,3 +15,7 @@ Ticket-SavesTextOnLeave,BM-6,npm run build; Edge or Chrome,"A title is saved whe
 Ticket-SavesTextOnClose,BM-6,npm run build; Edge or Chrome,"Text typed just before closing the ticket is saved"
 Ticket-KeepsTextWhenSaveFails,BM-6,npm run build; Edge or Chrome,"When a save fails, the ticket stays open with the text and an error; closing again saves it"
 Ticket-RefusesEmptyTitle,BM-6,npm run build; Edge or Chrome,"Clearing the title brings the old one back and says why"
+Ticket-ShowsEveryFact,BM-7,npm run build; Edge or Chrome,"Every fact can be seen and changed from the narrow column; empty ones say Not set"
+Ticket-MenusByKeyboard,BM-7,npm run build; Edge or Chrome,"Menus explain their options, work with arrow keys and Enter, and Escape leaves the ticket open"
+Ticket-DeleteAsksFirst,BM-7,npm run build; Edge or Chrome,"Delete is in the More menu; the item is only deleted after confirming"
+Ticket-FitsPhone,BM-7,npm run build; Edge or Chrome,"At 390 px wide the facts follow the title, and neither the ticket nor its menus run off the screen"

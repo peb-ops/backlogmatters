@@ -101,8 +101,8 @@ export async function accounts({ page, base, step }) {
     assert(!(await page.getByPlaceholder('Add an item and press Enter').count()), 'viewer sees quick add');
     assert(!(await page.locator('ol.rows button.handle').count()), 'viewer sees drag handles');
     await page.locator('ol.rows .title').first().click();
-    assert(await modal.locator('input').first().isDisabled(), 'viewer can edit item fields');
-    assert(!(await modal.getByRole('button', { name: 'Save' }).count()), 'viewer sees Save');
+    for (const field of ['Title', 'Status', 'Description', 'Priority']) assert(await modal.getByLabel(field).first().isDisabled(), `viewer can edit ${field}`);
+    assert(!(await modal.getByRole('button', { name: 'More actions' }).count()), 'viewer sees More actions');
     await modal.getByRole('tab', { name: 'Activity & comments' }).click();
     await modal.locator('.activity li', { hasText: 'created the item' }).waitFor({ timeout: 3000 });
     assert(!(await modal.getByLabel('Comment', { exact: true }).count()), 'viewer can comment');

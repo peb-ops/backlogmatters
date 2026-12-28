@@ -33,14 +33,20 @@ export async function ticket({ page, base, step }) {
     await modal.waitFor({ state: 'detached', timeout: 3000 });
   };
 
+  const fact = (name) => modal.getByRole('button', { name: new RegExp(`^${name}: `) });
+  const pick = async (name, option) => {
+    await fact(name).click();
+    await modal.getByRole('menuitemradio', { name: new RegExp(`^${option}\\b`) }).click();
+  };
+
   await step('a picked value is saved at once, alone', async () => {
     const item = await open('Pick');
     await modal.getByLabel('Status').selectOption({ label: 'In progress' });
     await saved.waitFor({ timeout: 3000 });
     const { statusId } = await item();
     assert.deepEqual(patches, [{ statusId }]);
-    await modal.getByRole('radio', { name: /^Must/ }).click();
-    await modal.getByRole('radio', { name: /^Should/ }).click();
+    await pick('Priority', 'Must');
+    await pick('Priority', 'Should');
     await closeTicket();
     assert.deepEqual(patches.slice(1), [{ moscow: 'must' }, { moscow: 'should' }]);
     const after = await item();
@@ -113,5 +119,80 @@ export async function ticket({ page, base, step }) {
     assert.equal(await title.inputValue(), 'Keep me');
     await closeTicket();
     assert.deepEqual([(await item()).title, patches.length], ['Keep me', 0]);
+  });
+
+  await step('every fact shows its value, and Not set when empty', async () => {
+    const epic = await api('POST', `/projects/${project.id}/epics`, { title: 'Checkout' });
+    const release = await api('POST', `/projects/${project.id}/releases`, { name: 'Sprint 1' });
+    const item = await open('Facts');
+    for (const name of ['Priority', 'Urgency', 'Size']) assert.equal(await fact(name).innerText(), 'Not set', name);
+    for (const name of ['Release', 'Epic']) assert.equal(await modal.getByLabel(name).locator('option:checked').innerText(), 'Not set', name);
+    for (const name of ['Assignee', 'Finished when']) assert.equal(await modal.getByLabel(name).getAttribute('placeholder'), 'Not set', name);
+    await pick('Priority', 'Could');
+    await pick('Urgency', 'Soon');
+    await pick('Size', 'L');
+    await modal.getByLabel('Release').selectOption({ label: 'Sprint 1' });
+    await modal.getByLabel('Epic').selectOption({ label: 'Checkout' });
+    await modal.getByLabel('Type').selectOption({ label: 'Bug' });
+    await modal.getByLabel('Assignee').fill('Sam Lee');
+    await modal.getByLabel('Due date').fill('2030-01-15');
+    await closeTicket();
+    const { moscow, urgency, effort, releaseId, epicId, type, assigneeName, dueDate } = await item();
+    assert.deepEqual([moscow, urgency, effort, releaseId, epicId, type, assigneeName, dueDate], ['could', 'soon', 5, release.id, epic.id, 'bug', 'Sam Lee', '2030-01-15']);
+  });
+
+  await step('menus work by keyboard, and Escape closes only the menu', async () => {
+    const item = await open('Keys');
+    await fact('Priority').focus();
+    await page.keyboard.press('Enter');
+    const menu = modal.getByRole('menu', { name: 'Priority' });
+    await menu.getByText('The release fails without it').waitFor({ timeout: 3000 }).catch(() => assert.fail('options are not explained'));
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached', timeout: 3000 });
+    assert(await modal.isVisible(), 'Escape closed the ticket');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await saved.waitFor({ timeout: 3000 });
+    assert.equal((await item()).moscow, 'should');
+    assert(await fact('Priority').evaluate((b) => b === document.activeElement), 'focus did not return to the fact');
+    await pick('Priority', 'Not set');
+    await closeTicket();
+    assert.equal((await item()).moscow, null);
+  });
+
+  await step('delete is under More and asks first', async () => {
+    const item = await open('Delete me');
+    const remove = async (answer) => {
+      page.once('dialog', (d) => (answer ? d.accept() : d.dismiss()));
+      await modal.getByRole('button', { name: 'More actions' }).click();
+      await modal.getByRole('menuitem', { name: 'Delete' }).click();
+    };
+    await remove(false);
+    assert.equal((await item()).title, 'Delete me');
+    await remove(true);
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    await assert.rejects(item, /404/);
+  });
+
+  await step('on a phone the facts sit under the title and nothing runs off the side', async () => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    try {
+      await open('A long ticket title that has to wrap onto a second line');
+      const top = async (locator) => (await locator.boundingBox()).y;
+      const order = [await top(modal.getByLabel('Title')), await top(modal.getByLabel('Status')), await top(modal.getByLabel('Description'))];
+      assert.deepEqual(order, [...order].sort((a, b) => a - b));
+      for (const name of ['Priority', 'Urgency', 'Size']) {
+        await fact(name).click();
+        const box = await modal.getByRole('menu').boundingBox();
+        assert(box.x >= 0 && box.x + box.width <= 390, `${name} menu runs off the screen`);
+        await page.keyboard.press('Escape');
+      }
+      const wide = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector('.overlay').scrollWidth));
+      assert(wide <= 390, `content is ${wide} wide`);
+    } finally {
+      await page.setViewportSize({ width: 1400, height: 900 });
+    }
   });
 }

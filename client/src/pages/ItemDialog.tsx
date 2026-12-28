@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { MOSCOW, MOSCOW_ABOUT, MOSCOW_LABEL, SIZES, URGENCIES, URGENCY_ABOUT, URGENCY_LABEL, effectiveUrgency, score, sizeOf } from '../../../shared/logic';
 import type { Item, ItemType } from '../../../shared/types';
 import { api } from '../api';
 import { TYPE_LABEL, type ProjectCtx } from '../board';
-import { Choice, Field, Modal, ScoringHelp, TokenInput, toNumber } from '../ui';
+import { Field, Menu, Modal, ScoringHelp, TokenInput, toNumber, type MenuOption } from '../ui';
 import { Activity } from './Activity';
 
 /** What the ticket can change, named as the API names it. */
@@ -14,6 +14,35 @@ type Fields = Pick<
 
 function without(draft: Partial<Fields>, drop: (key: keyof Fields) => boolean): Partial<Fields> {
   return Object.fromEntries(Object.entries(draft).filter(([key]) => !drop(key as keyof Fields)));
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="fact">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** A fact whose options need explaining. */
+function MenuFact<T extends string>(props: {
+  label: string;
+  value: T | null;
+  options: { value: T; label: string; about: string; className?: string }[];
+  onPick: (value: T | null) => void;
+}) {
+  const chosen = props.options.find((o) => o.value === props.value);
+  const options: MenuOption[] = props.options.map((o) => ({ ...o, checked: o === chosen, onPick: () => props.onPick(o.value) }));
+  options.push({ label: 'Not set', checked: !chosen, onPick: () => props.onPick(null) });
+  return (
+    <div className="fact">
+      <span aria-hidden="true">{props.label}</span>
+      <Menu name={props.label} value={chosen?.label ?? 'Not set'} className={chosen ? chosen.className : 'unset'} options={options}>
+        {chosen?.label ?? 'Not set'}
+      </Menu>
+    </div>
+  );
 }
 
 /** Every change is saved on its own: picked values at once, typed ones when their field is left. */
@@ -69,7 +98,10 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
         // Only undoes the edit; the ticket stays open.
         e.stopPropagation();
         undo(field);
-      } else if (e.key === 'Enter' && e.currentTarget instanceof HTMLInputElement) commit(field);
+      } else if (e.key === 'Enter' && (field === 'title' || e.currentTarget instanceof HTMLInputElement)) {
+        e.preventDefault();
+        commit(field);
+      }
     },
   });
   const close = async () => {
@@ -105,191 +137,221 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
   };
 
   return (
-    <Modal title={ctx.itemKey(item)} onClose={close}>
-      <nav className="tabs" role="tablist">
-        {(['details', 'activity'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            className={tab === t ? 'active' : ''}
-            onClick={() => setTab(t)}
-          >
-            {t === 'details' ? 'Details' : 'Activity & comments'}
-          </button>
-        ))}
-      </nav>
-      {tab === 'activity' && <Activity ctx={ctx} itemId={item.id} />}
+    <Modal
+      title={ctx.itemKey(item)}
+      className="ticket"
+      onClose={close}
+      actions={
+        canEdit && (
+          <Menu name="More actions" className="ghost" options={[{ label: 'Delete', className: 'danger', onPick: remove }]}>
+            More
+          </Menu>
+        )
+      }
+    >
       <p className="saved" role="status">
         {note}
       </p>
-      <div hidden={tab !== 'details'}>
-        <fieldset disabled={!canEdit}>
-          <Field label="Title">
-            <input required maxLength={200} value={form.title} onChange={(e) => type({ title: e.target.value })} {...typing('title')} />
-          </Field>
-          <div className="cols">
-            <Field label="Type">
-              <select value={form.type} onChange={(e) => save({ type: e.target.value as ItemType })}>
-                {Object.entries(TYPE_LABEL).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Status">
-              <select value={form.statusId} onChange={(e) => save({ statusId: Number(e.target.value) })}>
-                {board.statuses.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Assignee">
-              {ctx.accounts ? (
-                <select value={form.assigneeId ?? ''} onChange={(e) => save({ assigneeId: toNumber(e.target.value) })}>
-                  <option value="">Unassigned</option>
-                  {people.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.displayName}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <>
-                  <input
-                    list="assignee-names"
-                    maxLength={60}
-                    placeholder="Unassigned"
-                    value={form.assigneeName ?? ''}
-                    onChange={(e) => type({ assigneeName: e.target.value })}
-                    {...typing('assigneeName')}
-                  />
-                  <datalist id="assignee-names">
-                    {usedNames.map((n) => (
-                      <option key={n} value={n} />
-                    ))}
-                  </datalist>
-                </>
-              )}
-            </Field>
-            <Field label="Epic">
-              <select value={form.epicId ?? ''} onChange={(e) => save({ epicId: toNumber(e.target.value) })}>
-                <option value="">None</option>
-                {board.epics.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.title}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Release">
-              <select value={form.releaseId ?? ''} onChange={(e) => save({ releaseId: toNumber(e.target.value) })}>
-                <option value="">Unscheduled</option>
-                {board.releases.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <Field label="Labels">
-            <TokenInput label="Labels" values={form.labels} suggestions={board.labels.map((l) => l.name)} onChange={(labels) => save({ labels })} max={10} />
-          </Field>
-          <Choice
-            label="Priority: how much does the release need this?"
-            value={form.moscow}
-            onChange={(moscow) => save({ moscow })}
-            options={MOSCOW.map((m) => ({ value: m, label: MOSCOW_LABEL[m], about: MOSCOW_ABOUT[m], className: `moscow-${m}` }))}
-          />
-          <Choice
-            label="Urgency: what does waiting cost?"
-            value={form.urgency}
-            onChange={(urgency) => save({ urgency })}
-            options={URGENCIES.map((u) => ({ value: u, label: URGENCY_LABEL[u], about: URGENCY_ABOUT[u] }))}
-          />
-          <Field label="Due date (optional)" hint={dueHint}>
-            {/* Typed, because the browser reports years such as 0002 while one is being entered. */}
-            <input type="date" value={form.dueDate ?? ''} onChange={(e) => type({ dueDate: e.target.value || null })} {...typing('dueDate')} />
-          </Field>
-          <Choice
-            label="Size: how big is the work?"
-            value={size?.name ?? null}
-            onChange={(name) => save({ effort: SIZES.find((s) => s.name === name)?.points ?? null })}
-            options={SIZES.map((s) => ({ value: s.name, label: s.name, about: s.about }))}
-          />
-          <p className="muted">
-            {size && form.effort !== size.points && `Imported estimate of ${form.effort} points, shown as ${size.name}. `}
-            {formScore != null
-              ? `Suggested score ${formScore}: benefit for the work involved. Higher is better.`
-              : form.moscow === 'wont'
-                ? 'Won’t-haves are left out of the suggested order.'
-                : 'Pick a priority and a size to get a suggested score.'}
-          </p>
-          <ScoringHelp />
-          <Field label="Description">
-            <textarea rows={4} value={form.description} onChange={(e) => type({ description: e.target.value })} {...typing('description')} />
-          </Field>
-          <Field label="Acceptance criteria">
-            <textarea rows={4} value={form.acceptanceCriteria} onChange={(e) => type({ acceptanceCriteria: e.target.value })} {...typing('acceptanceCriteria')} />
-          </Field>
-        </fieldset>
+      <fieldset className="ticket-title" disabled={!canEdit}>
+        {/* A text area, so a long title wraps instead of being cut off. */}
+        <textarea
+          aria-label="Title"
+          rows={1}
+          maxLength={200}
+          value={form.title}
+          onChange={(e) => type({ title: e.target.value.replace(/\n/g, ' ') })}
+          {...typing('title')}
+        />
+      </fieldset>
 
-        <h3>Blocked by</h3>
-        {blockers.length === 0 && <p className="muted">Nothing blocks this item.</p>}
-        <ul className="plain">
+      <fieldset className="facts" disabled={!canEdit}>
+        <Fact label="Status">
+          <select className="status" value={form.statusId} onChange={(e) => save({ statusId: Number(e.target.value) })}>
+            {board.statuses.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Fact>
+        <Fact label="Assignee">
+          {ctx.accounts ? (
+            <select value={form.assigneeId ?? ''} onChange={(e) => save({ assigneeId: toNumber(e.target.value) })}>
+              <option value="">Not set</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.displayName}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <input
+                list="assignee-names"
+                maxLength={60}
+                placeholder="Not set"
+                value={form.assigneeName ?? ''}
+                onChange={(e) => type({ assigneeName: e.target.value })}
+                {...typing('assigneeName')}
+              />
+              <datalist id="assignee-names">
+                {usedNames.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+            </>
+          )}
+        </Fact>
+        <MenuFact
+          label="Priority"
+          value={form.moscow}
+          onPick={(moscow) => save({ moscow })}
+          options={MOSCOW.map((m) => ({ value: m, label: MOSCOW_LABEL[m], about: MOSCOW_ABOUT[m], className: `moscow-${m}` }))}
+        />
+        <MenuFact
+          label="Urgency"
+          value={form.urgency}
+          onPick={(urgency) => save({ urgency })}
+          options={URGENCIES.map((u) => ({ value: u, label: URGENCY_LABEL[u], about: URGENCY_ABOUT[u] }))}
+        />
+        <MenuFact
+          label="Size"
+          value={size?.name ?? null}
+          onPick={(name) => save({ effort: SIZES.find((s) => s.name === name)?.points ?? null })}
+          options={SIZES.map((s) => ({ value: s.name, label: s.name, about: s.about }))}
+        />
+        <Fact label="Due date">
+          {/* Typed, because the browser reports years such as 0002 while one is being entered. */}
+          <input
+            type="date"
+            className={form.dueDate ? '' : 'unset'}
+            value={form.dueDate ?? ''}
+            onChange={(e) => type({ dueDate: e.target.value || null })}
+            {...typing('dueDate')}
+          />
+          {form.dueDate && <small>{dueHint}</small>}
+        </Fact>
+        <Fact label="Release">
+          <select value={form.releaseId ?? ''} onChange={(e) => save({ releaseId: toNumber(e.target.value) })}>
+            <option value="">Not set</option>
+            {board.releases.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </Fact>
+        <Fact label="Epic">
+          <select value={form.epicId ?? ''} onChange={(e) => save({ epicId: toNumber(e.target.value) })}>
+            <option value="">Not set</option>
+            {board.epics.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.title}
+              </option>
+            ))}
+          </select>
+        </Fact>
+        <Fact label="Type">
+          <select value={form.type} onChange={(e) => save({ type: e.target.value as ItemType })}>
+            {Object.entries(TYPE_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Fact>
+        <Fact label="Labels">
+          <TokenInput label="Labels" values={form.labels} suggestions={board.labels.map((l) => l.name)} onChange={(labels) => save({ labels })} max={10} />
+        </Fact>
+        <div className="fact">
+          <span>Blocked by</span>
           {blockers.map((b) => (
-            <li key={b.id}>
+            <div key={b.id} className="blocker">
               <span className={b.category === 'done' ? 'struck' : ''}>
                 {ctx.itemKey(b)} {b.title}
               </span>
               {canEdit && (
-                <button type="button" className="ghost" onClick={() => ctx.run(() => api('DELETE', `/items/${item.id}/dependencies/${b.id}`))}>
-                  Remove
+                <button
+                  type="button"
+                  className="ghost"
+                  aria-label={`Remove blocker ${ctx.itemKey(b)}`}
+                  onClick={() => ctx.run(() => api('DELETE', `/items/${item.id}/dependencies/${b.id}`))}
+                >
+                  ×
                 </button>
               )}
-            </li>
+            </div>
           ))}
-        </ul>
-        {canEdit && candidates.length > 0 && (
-          <select
-            value=""
-            aria-label="Add a blocker"
-            onChange={(e) => ctx.run(() => api('POST', `/items/${item.id}/dependencies`, { blockerId: Number(e.target.value) }))}
-          >
-            <option value="">Add an item that blocks this one…</option>
-            {candidates.map((c) => (
-              <option key={c.id} value={c.id}>
-                {ctx.itemKey(c)} {c.title}
-              </option>
-            ))}
-          </select>
-        )}
-        {blocking.length > 0 && (
-          <p className="muted">Blocks: {blocking.map((b) => ctx.itemKey(b)).join(', ')}</p>
-        )}
-
-        {issues.length > 0 && (
-          <>
-            <h3>Needs attention</h3>
-            <ul className="issues">
-              {issues.map((i) => (
-                <li key={i.kind + i.detail}>{i.detail}</li>
+          {(blockers.length === 0 || (canEdit && candidates.length > 0)) && (
+            <select
+              value=""
+              aria-label="Add a blocker"
+              onChange={(e) => ctx.run(() => api('POST', `/items/${item.id}/dependencies`, { blockerId: Number(e.target.value) }))}
+            >
+              <option value="">{blockers.length ? 'Add another…' : 'Nothing'}</option>
+              {candidates.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {ctx.itemKey(c)} {c.title}
+                </option>
               ))}
-            </ul>
-          </>
-        )}
+            </select>
+          )}
+        </div>
+      </fieldset>
 
-        {canEdit && (
-          <footer>
-            <button type="button" className="danger" onClick={remove}>
-              Delete
+      <div className="work">
+        <nav className="tabs" role="tablist">
+          {(['details', 'activity'] as const).map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+              {t === 'details' ? 'Details' : 'Activity & comments'}
             </button>
-          </footer>
+          ))}
+        </nav>
+        {tab === 'activity' ? (
+          <Activity ctx={ctx} itemId={item.id} />
+        ) : (
+          <>
+            <fieldset disabled={!canEdit}>
+              <Field label="Description">
+                <textarea
+                  rows={3}
+                  placeholder="Not set"
+                  value={form.description}
+                  onChange={(e) => type({ description: e.target.value })}
+                  {...typing('description')}
+                />
+              </Field>
+              <Field label="Finished when (acceptance criteria)">
+                <textarea
+                  rows={3}
+                  placeholder="Not set"
+                  value={form.acceptanceCriteria}
+                  onChange={(e) => type({ acceptanceCriteria: e.target.value })}
+                  {...typing('acceptanceCriteria')}
+                />
+              </Field>
+            </fieldset>
+            {issues.length > 0 && (
+              <>
+                <h3>Needs attention</h3>
+                <ul className="issues">
+                  {issues.map((i) => (
+                    <li key={i.kind + i.detail}>{i.detail}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {blocking.length > 0 && <p className="muted">Blocks: {blocking.map((b) => ctx.itemKey(b)).join(', ')}</p>}
+            <p className="muted">
+              {size && form.effort !== size.points && `Imported estimate of ${form.effort} points, shown as ${size.name}. `}
+              {formScore != null
+                ? `Suggested score ${formScore}: benefit for the work involved. Higher is better.`
+                : form.moscow === 'wont'
+                  ? 'Won’t-haves are left out of the suggested order.'
+                  : 'Pick a priority and a size to get a suggested score.'}
+            </p>
+            <ScoringHelp />
+          </>
         )}
       </div>
     </Modal>
