@@ -1,5 +1,6 @@
 // The item dialog. Every step makes its own item, so any step can run alone.
 import assert from 'node:assert/strict';
+import { drag } from './harness.mjs';
 
 export async function ticket({ page, base, step }) {
   const modal = page.locator('.modal');
@@ -18,8 +19,12 @@ export async function ticket({ page, base, step }) {
   };
   const project = await api('POST', '/projects', { name: 'Tickets', key: 'TIC' });
 
-  async function open(title) {
-    const { id } = await api('POST', `/projects/${project.id}/items`, { title, description: 'Old text' });
+  const make = (more) => api('POST', `/projects/${project.id}/items`, { description: 'Old text', ...more });
+  async function open(title, more) {
+    const { id } = await make({ title, ...more });
+    return show(id);
+  }
+  async function show(id) {
     // Through another page first: the board only loads new items when the project opens.
     await page.goto(`${base}/#/`);
     await page.locator('a.card').first().waitFor();
@@ -234,5 +239,207 @@ export async function ticket({ page, base, step }) {
     await closeTicket();
     assert.deepEqual(questions, Array(2).fill('Discard the comment you are writing?'));
     assert.equal((await item()).commentCount, 0);
+  });
+
+  const tasks = modal.getByRole('region', { name: 'Tasks' });
+  const heading = (key) => modal.getByRole('heading', { name: key, exact: true }).waitFor({ timeout: 3000 });
+
+  await step('a story lists its tasks, adds new ones and takes them out', async () => {
+    const epic = await api('POST', `/projects/${project.id}/epics`, { title: 'Plans' });
+    const item = await open('Big story', { type: 'story', epicId: epic.id });
+    await tasks.getByText('No tasks yet').waitFor({ timeout: 3000 });
+    const box = tasks.getByLabel('Add a task');
+    for (const title of ['First part', 'Second part']) {
+      await box.fill(title);
+      await box.press('Enter');
+      await tasks.getByRole('button', { name: title }).waitFor({ timeout: 3000 });
+      assert.equal(await box.inputValue(), '');
+    }
+    await tasks.getByText('0 of 2 done').waitFor({ timeout: 3000 });
+    const { id: storyId } = await item();
+    const mine = (await api('GET', `/projects/${project.id}/items?limit=200`)).items.filter((i) => i.storyId === storyId);
+    assert.deepEqual(mine.map((i) => [i.type, i.epicId]), [['task', epic.id], ['task', epic.id]]);
+    await tasks.locator('li', { hasText: 'Second part' }).getByRole('button', { name: /^Take .* out/ }).click();
+    await tasks.getByText('0 of 1 done').waitFor({ timeout: 3000 });
+    assert.equal((await api('GET', `/items/${mine[1].id}`)).title, 'Second part');
+    await box.fill('Half');
+    page.once('dialog', (d) => d.dismiss());
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    assert.equal(await box.inputValue(), 'Half', 'a half-written task was thrown away');
+    await box.fill('');
+    await closeTicket();
+  });
+
+  await step('the status of a story follows its tasks and cannot be set by hand', async () => {
+    const story = await make({ title: 'Followed story', type: 'story' });
+    const task = await make({ title: 'Only part', storyId: story.id });
+    await show(story.id);
+    for (const name of ['Status', 'Type']) assert(await modal.getByLabel(name, { exact: false }).first().isDisabled(), `${name} can be changed`);
+    await modal.getByText('Follows its tasks').waitFor({ timeout: 3000 });
+    // By keyboard to the task and back.
+    await tasks.getByRole('button', { name: /Only part/ }).focus();
+    await page.keyboard.press('Enter');
+    await heading(`TIC-${task.number}`);
+    await modal.getByLabel('Status').selectOption({ label: 'Done' });
+    await saved.waitFor({ timeout: 3000 });
+    await modal.getByRole('button', { name: /^Part of/ }).click();
+    await heading(`TIC-${story.number}`);
+    await tasks.getByText('1 of 1 done').waitFor({ timeout: 3000 });
+    assert.equal(await modal.getByLabel('Status').locator('option:checked').innerText(), 'Done');
+    await closeTicket();
+    const row = (title) => page.locator('ol.rows li', { hasText: title });
+    await page.getByLabel('Show done').check();
+    await row('Only part').getByLabel('Status').waitFor({ timeout: 3000 });
+    await row('Followed story').locator('span.chip', { hasText: /^Done$/ }).waitFor({ timeout: 3000 });
+    assert.equal(await row('Followed story').getByLabel('Status').count(), 0, 'the backlog list offers a status');
+    await page.getByLabel('Show done').uncheck();
+  });
+
+  await step('a task can move to another story, and becoming a story takes it out', async () => {
+    const story = await make({ title: 'Home story', type: 'story' });
+    const item = await open('Wanderer', { type: 'task' });
+    const home = modal.locator('.fact', { has: page.locator('span', { hasText: /^Story$/ }) }).locator('select');
+    assert.equal(await home.locator('option:checked').innerText(), 'Not set');
+    await home.selectOption(String(story.id));
+    await modal.getByRole('button', { name: /^Part of .*Home story/ }).waitFor({ timeout: 3000 });
+    assert.equal((await item()).storyId, story.id);
+    await modal.getByLabel('Type').selectOption({ label: 'Story' });
+    await tasks.waitFor({ timeout: 3000 });
+    await closeTicket();
+    const after = await item();
+    assert.deepEqual([after.type, after.storyId], ['story', null]);
+  });
+
+  await step('a story with tasks fits a phone', async () => {
+    const story = await make({ title: 'Phone story', type: 'story' });
+    await make({ title: 'A long task title that has to wrap onto a second line on a narrow phone', storyId: story.id });
+    await page.setViewportSize({ width: 390, height: 800 });
+    try {
+      await show(story.id);
+      await tasks.getByLabel('Add a task').fill('One more');
+      const wide = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector('.overlay').scrollWidth));
+      assert(wide <= 390, `content is ${wide} wide`);
+      await tasks.getByRole('button', { name: 'Add', exact: true }).click();
+      await tasks.getByText('0 of 2 done').waitFor({ timeout: 3000 });
+      await closeTicket();
+    } finally {
+      await page.setViewportSize({ width: 1400, height: 900 });
+    }
+  });
+
+  // The board steps each get their own project, with a story whose tasks are in two columns.
+  async function storyBoard(name, key) {
+    const { id } = await api('POST', '/projects', { name, key });
+    const add = (body) => api('POST', `/projects/${id}/items`, body);
+    const epic = await api('POST', `/projects/${id}/epics`, { title: 'Travel' });
+    const done = (await api('GET', `/projects/${id}/statuses`)).find((s) => s.category === 'done');
+    const story = await add({ title: 'Plan a trip', type: 'story', epicId: epic.id });
+    await add({ title: 'Book hotel', type: 'task', storyId: story.id, statusId: done.id });
+    const task = await add({ title: 'Pack bags', type: 'task', storyId: story.id });
+    await add({ title: 'Empty idea', type: 'story' });
+    await add({ title: 'Loose bug', type: 'bug' });
+    const showBoard = async () => {
+      await page.goto(`${base}/#/`);
+      await page.locator('a.card').first().waitFor();
+      await page.goto(`${base}/#/p/${id}/board`);
+      await page.locator('.card-item').first().waitFor();
+      patches.length = 0;
+    };
+    await showBoard();
+    return { id, story, task, showBoard };
+  }
+  const column = (name) => page.locator(`section.kanban-column[aria-label="${name}"]`);
+  const card = (title) => page.locator('.card-item', { has: page.locator('.card-title', { hasText: title }) });
+  const cardTitles = async (within) => (await within.locator('.card-title').allInnerTexts()).sort().join();
+  const configure = async (change) => {
+    await page.getByRole('button', { name: 'Configure board' }).click();
+    await change();
+    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+  };
+
+  await step('the board shows stories in their own column, with progress', async () => {
+    await storyBoard('Story column', 'SCA');
+    assert.equal(await page.locator('.kanban-column header .grow').first().innerText(), 'Stories');
+    assert.equal(await cardTitles(column('Stories')), 'Empty idea,Plan a trip');
+    assert.equal(await cardTitles(column('New')), 'Loose bug,Pack bags');
+    assert.equal(await cardTitles(column('Done')), 'Book hotel');
+    await card('Plan a trip').getByText('1 of 2 done').waitFor({ timeout: 3000 });
+    await card('Plan a trip').getByText('In progress').waitFor({ timeout: 3000 });
+    await card('Empty idea').getByText('No tasks yet').waitFor({ timeout: 3000 });
+    await card('Pack bags').getByText('Part of Plan a trip').waitFor({ timeout: 3000 });
+    assert.equal(await card('Loose bug').getByText('Part of').count(), 0);
+    await page.getByRole('button', { name: /Plan a trip, In progress, unassigned, 1 of 2 done/ }).focus();
+    await page.keyboard.press('Enter');
+    await tasks.getByText('1 of 2 done').waitFor({ timeout: 3000 });
+    await closeTicket();
+  });
+
+  await step('a story cannot be dragged, and its progress follows a dragged task', async () => {
+    const { showBoard } = await storyBoard('Story drag', 'SCB');
+    await drag(page, card('Empty idea'), column('Done').locator('ol'));
+    if (await modal.count()) await closeTicket();
+    await card('Empty idea').focus();
+    for (const key of ['Space', 'ArrowRight', 'Space']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(200);
+    }
+    assert.equal(patches.length, 0, 'dragging a story saved something');
+    assert.equal(await cardTitles(column('Stories')), 'Empty idea,Plan a trip');
+    await drag(page, card('Pack bags'), column('Done').locator('ol'));
+    await card('Plan a trip').getByText('2 of 2 done').waitFor({ timeout: 3000 });
+    // By type, a task cannot be dropped in the row of the stories, which would turn it into one.
+    await configure(() => modal.getByLabel('Swimlanes').selectOption('type'));
+    patches.length = 0;
+    await drag(page, card('Loose bug'), page.locator('.lane-cell[aria-label="New, Story"]'));
+    await showBoard();
+    assert.equal(await cardTitles(page.locator('section.lane[aria-label="Lane Story"]')), 'Empty idea,Plan a trip');
+  });
+
+  await step('stories follow search, filters, lanes, clear done and sprints', async () => {
+    const { id, story, task, showBoard } = await storyBoard('Story filters', 'SCC');
+    const all = page.locator('.kanban');
+    await page.getByLabel('Search cards').fill('trip');
+    assert.equal(await cardTitles(all), 'Plan a trip');
+    await page.getByLabel('Search cards').fill('');
+    await page.getByRole('button', { name: 'Only bugs' }).click();
+    assert.equal(await cardTitles(all), 'Loose bug');
+    await page.getByRole('button', { name: 'Only bugs' }).click();
+    await configure(() => modal.getByLabel('Type: Story').check());
+    assert.equal(await cardTitles(all), 'Empty idea,Plan a trip');
+    await configure(async () => {
+      await modal.getByLabel('Type: Story').uncheck();
+      await modal.getByLabel('Swimlanes').selectOption('epic');
+    });
+    assert.equal(await cardTitles(page.locator('.lane-cell[aria-label="Stories, Travel"]')), 'Plan a trip');
+    assert.equal(await cardTitles(page.locator('.lane-cell[aria-label="Stories, No epic"]')), 'Empty idea');
+    await configure(() => modal.getByLabel('Swimlanes').selectOption('none'));
+
+    // Clear done takes a finished story along with its tasks.
+    await drag(page, card('Pack bags'), column('Done').locator('ol'));
+    await card('Plan a trip').getByText('2 of 2 done').waitFor({ timeout: 3000 });
+    let message = '';
+    page.once('dialog', (d) => {
+      message = d.message();
+      d.accept();
+    });
+    await page.getByRole('button', { name: 'Clear done' }).click();
+    await card('Plan a trip').waitFor({ state: 'detached', timeout: 3000 });
+    assert.match(message, /^Hide 3 done items/);
+    assert.equal(await cardTitles(all), 'Empty idea,Loose bug');
+
+    // Only one of its tasks is in the sprint, but the story still shows, with all its tasks counted.
+    const release = await api('POST', `/projects/${id}/releases`, { name: 'Week 1', status: 'active' });
+    await api('PATCH', `/items/${task.id}`, { releaseId: release.id });
+    assert.equal((await api('GET', `/items/${story.id}`)).releaseId, null);
+    await showBoard();
+    await page.getByRole('button', { name: 'New board' }).click();
+    await modal.getByLabel('Name').fill('Sprints');
+    await modal.getByLabel(/^Scrum/).check();
+    await modal.getByRole('button', { name: 'Create' }).click();
+    await page.locator('.sprint-bar').waitFor({ timeout: 3000 });
+    assert.equal(await cardTitles(all), 'Pack bags,Plan a trip');
+    await card('Plan a trip').getByText('2 of 2 done').waitFor({ timeout: 3000 });
   });
 }

@@ -3,13 +3,13 @@ import { MOSCOW, MOSCOW_ABOUT, MOSCOW_LABEL, SIZES, URGENCIES, URGENCY_ABOUT, UR
 import type { Item, ItemType } from '../../../shared/types';
 import { api } from '../api';
 import { TYPE_LABEL, type ProjectCtx } from '../board';
-import { Field, Menu, Modal, ScoringHelp, TokenInput, toNumber, type MenuOption } from '../ui';
+import { Field, Menu, Modal, ScoringHelp, StoryProgress, TokenInput, toNumber, type MenuOption } from '../ui';
 import { Activity } from './Activity';
 
 /** What the ticket can change, named as the API names it. */
 type Fields = Pick<
   Item,
-  'title' | 'type' | 'statusId' | 'epicId' | 'releaseId' | 'moscow' | 'urgency' | 'dueDate' | 'effort' | 'description' | 'acceptanceCriteria' | 'assigneeId' | 'assigneeName'
+  'title' | 'type' | 'statusId' | 'epicId' | 'releaseId' | 'storyId' | 'moscow' | 'urgency' | 'dueDate' | 'effort' | 'description' | 'acceptanceCriteria' | 'assigneeId' | 'assigneeName'
 > & { labels: string[] };
 
 function without(draft: Partial<Fields>, drop: (key: keyof Fields) => boolean): Partial<Fields> {
@@ -104,16 +104,30 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
     },
   });
   const unsent = useRef(false);
-  const close = async () => {
+  const [newTask, setNewTask] = useState('');
+  /** Saves what is still being edited, then closes the ticket or goes on to another one. */
+  const leave = async (then: () => void) => {
     if (canEdit) {
       // Escape and a click beside the dialog close it before the field is left.
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       for (const field of [...edited.current]) commit(field);
       if (unsent.current && !confirm('Discard the comment you are writing?')) return;
+      if (newTask.trim() && !confirm('Discard the task you are adding?')) return;
       await queue.current;
       if (edited.current.size) return;
     }
-    onClose();
+    then();
+  };
+  const close = () => leave(onClose);
+
+  const story = board.items.find((i) => i.id === item.storyId);
+  const tasks = board.items.filter((i) => i.storyId === item.id);
+  const addTask = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newTask.trim()) return;
+    // Planned with its story; both can be changed in the task.
+    const body = { title: newTask, type: 'task', storyId: item.id, epicId: item.epicId, releaseId: item.releaseId };
+    if (await ctx.run(() => api('POST', `/projects/${board.project.id}/items`, body))) setNewTask('');
   };
 
   const people = [{ id: board.project.ownerId, displayName: board.project.ownerName }, ...board.members];
@@ -153,27 +167,34 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
       <p className="saved" role="status">
         {note}
       </p>
-      <fieldset className="ticket-title" disabled={!canEdit}>
+      <div className="ticket-title">
+        {story && (
+          <button type="button" className="link" onClick={() => leave(() => ctx.open(story.id))}>
+            Part of {ctx.itemKey(story)} {story.title}
+          </button>
+        )}
         {/* A text area, so a long title wraps instead of being cut off. */}
         <textarea
           aria-label="Title"
           rows={1}
           maxLength={200}
+          disabled={!canEdit}
           value={form.title}
           onChange={(e) => type({ title: e.target.value.replace(/\n/g, ' ') })}
           {...typing('title')}
         />
-      </fieldset>
+      </div>
 
       <fieldset className="facts" disabled={!canEdit}>
         <Fact label="Status">
-          <select className="status" value={form.statusId} onChange={(e) => save({ statusId: Number(e.target.value) })}>
+          <select className="status" disabled={tasks.length > 0} value={form.statusId} onChange={(e) => save({ statusId: Number(e.target.value) })}>
             {board.statuses.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
             ))}
           </select>
+          {tasks.length > 0 && <small>Follows its tasks</small>}
         </Fact>
         <Fact label="Assignee">
           {ctx.accounts ? (
@@ -252,14 +273,34 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
             ))}
           </select>
         </Fact>
+        {form.type !== 'story' && (
+          <Fact label="Story">
+            <select value={form.storyId ?? ''} onChange={(e) => save({ storyId: toNumber(e.target.value) })}>
+              <option value="">Not set</option>
+              {board.items
+                .filter((i) => i.type === 'story' && i.id !== item.id)
+                .map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {ctx.itemKey(i)} {i.title}
+                  </option>
+                ))}
+            </select>
+          </Fact>
+        )}
         <Fact label="Type">
-          <select value={form.type} onChange={(e) => save({ type: e.target.value as ItemType })}>
+          {/* A story cannot be part of another story. */}
+          <select
+            disabled={tasks.length > 0}
+            value={form.type}
+            onChange={(e) => save({ type: e.target.value as ItemType, ...(e.target.value === 'story' && item.storyId != null && { storyId: null }) })}
+          >
             {Object.entries(TYPE_LABEL).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
           </select>
+          {tasks.length > 0 && <small>Fixed while it has tasks</small>}
         </Fact>
         <Fact label="Labels">
           <TokenInput label="Labels" values={form.labels} suggestions={board.labels.map((l) => l.name)} onChange={(labels) => save({ labels })} max={10} />
@@ -321,6 +362,41 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
             />
           </Field>
         </fieldset>
+        {form.type === 'story' && (
+          <section className="tasks" aria-label="Tasks">
+            <h3>Tasks</h3>
+            <StoryProgress tasks={tasks} />
+            {tasks.length > 0 && (
+              <ul>
+                {tasks.map((t) => (
+                  <li key={t.id}>
+                    <button type="button" className={`link ${t.category === 'done' ? 'struck' : ''}`} onClick={() => leave(() => ctx.open(t.id))}>
+                      {ctx.itemKey(t)} {t.title}
+                    </button>
+                    <span className="chip">{board.statuses.find((s) => s.id === t.statusId)!.name}</span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="ghost"
+                        aria-label={`Take ${ctx.itemKey(t)} out of this story`}
+                        title="Take out of this story"
+                        onClick={() => ctx.run(() => api('PATCH', `/items/${t.id}`, { storyId: null }))}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canEdit && (
+              <form onSubmit={addTask}>
+                <input aria-label="Add a task" placeholder="Add a task" maxLength={200} value={newTask} onChange={(e) => setNewTask(e.target.value)} />
+                {newTask.trim() && <button className="primary">Add</button>}
+              </form>
+            )}
+          </section>
+        )}
         {issues.length > 0 && (
           <>
             <h3>Needs attention</h3>

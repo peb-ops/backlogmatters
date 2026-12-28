@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { MOSCOW, MOSCOW_ABOUT, MOSCOW_LABEL, MUST_SHARE_LIMIT, SIZES, URGENCIES, URGENCY_ABOUT, URGENCY_LABEL } from '../../shared/logic';
-import type { Label, Moscow } from '../../shared/types';
+import type { Item, Label, Moscow } from '../../shared/types';
 import { initials } from './board';
 
 export function Modal(props: { title: string; className?: string; actions?: ReactNode; onClose: () => void; children: ReactNode }) {
@@ -33,6 +33,22 @@ export function Field(props: { label: string; children: ReactNode; hint?: string
       {props.children}
       {props.hint && <small>{props.hint}</small>}
     </label>
+  );
+}
+
+/** How far a story is, from its tasks. */
+const doneCount = (tasks: Item[]) => tasks.filter((t) => t.category === 'done').length;
+export const progressText = (tasks: Item[]) => (tasks.length ? `${doneCount(tasks)} of ${tasks.length} done` : 'No tasks yet');
+
+export function StoryProgress({ tasks }: { tasks: Item[] }) {
+  if (!tasks.length) return <span className="muted">{progressText(tasks)}</span>;
+  return (
+    <div className="progress">
+      <span className="num">{progressText(tasks)}</span>
+      <div className="meter" aria-hidden="true">
+        <div style={{ width: `${(doneCount(tasks) / tasks.length) * 100}%` }} />
+      </div>
+    </div>
   );
 }
 

@@ -360,7 +360,10 @@ describe('swimlanes', () => {
   });
 
   it('orders type and MoSCoW lanes by their fixed order', () => {
-    expect(lanes('type', [item({ type: 'bug' }), item({ type: 'story' })]).map((l) => l[0])).toEqual(['story', 'bug']);
+    expect(lanes('type', [item({ type: 'bug' }), item({ type: 'story' })]).map((l) => [l[0], l[2]])).toEqual([
+      ['story', null],
+      ['bug', { type: 'bug' }],
+    ]);
     expect(lanes('moscow', [item({ moscow: null }), item({ moscow: 'could' }), item({ moscow: 'must' })]).map((l) => l[1])).toEqual(['Must', 'Could', 'Not set']);
   });
 

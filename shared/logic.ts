@@ -69,7 +69,7 @@ export function matchesFilter(item: Pick<Item, 'type' | 'epicId' | 'assigneeName
 
 export type LaneFields = Pick<Item, 'epicId' | 'type' | 'moscow' | 'assigneeId' | 'assigneeName'>;
 
-/** A swimlane. `patch` is the item change that moves a card into it; null when cards cannot be moved in. */
+/** A swimlane. `patch` is the item change that moves a card into it; null when cards cannot be moved in, as with stories, which have their own column. */
 export interface Lane {
   key: string;
   name: string;
@@ -90,7 +90,7 @@ export function buildLanes(by: Swimlanes, items: LaneFields[], epics: Pick<Epic,
   if (by === 'none') return [{ key: '', name: '', patch: {} }];
   let all: Lane[];
   if (by === 'epic') all = [...epics.map((e) => ({ key: String(e.id), name: e.title, patch: { epicId: e.id } })), { key: 'none', name: 'No epic', patch: { epicId: null } }];
-  else if (by === 'type') all = (Object.keys(TYPE_LABEL) as ItemType[]).map((t) => ({ key: t, name: TYPE_LABEL[t], patch: { type: t } }));
+  else if (by === 'type') all = (Object.keys(TYPE_LABEL) as ItemType[]).map((t) => ({ key: t, name: TYPE_LABEL[t], patch: t === 'story' ? null : { type: t } }));
   else if (by === 'moscow') all = [...MOSCOW.map((m) => ({ key: m, name: MOSCOW_LABEL[m], patch: { moscow: m } })), { key: 'none', name: 'Not set', patch: { moscow: null } }];
   else {
     const people = new Map<string, Lane>();

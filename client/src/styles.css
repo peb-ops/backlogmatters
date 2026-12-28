@@ -1017,23 +1017,23 @@ td.actions button {
   color: var(--text);
 }
 
-.ticket fieldset:enabled :is(textarea, select, input, .menu > button):hover {
+.ticket :is(.facts, .work, .ticket-title) :is(textarea, select, input, .menu > button):enabled:hover {
   border-color: var(--border);
 }
 
-.ticket fieldset :is(textarea, select, input):focus {
+.ticket :is(.facts, .work, .ticket-title) :is(textarea, select, input):focus {
   border-color: var(--accent);
   background: var(--surface);
 }
 
-/* View only: still easy to read. */
-.ticket fieldset:disabled :is(textarea, select, input, button) {
+/* What cannot be changed is still easy to read. */
+.ticket :is(textarea, select, input, button):disabled {
   opacity: 1;
   color: var(--text);
   -webkit-text-fill-color: var(--text);
 }
 
-.ticket fieldset:disabled select {
+.ticket .fact > select:disabled {
   appearance: none;
   padding-left: 10px;
 }
@@ -1052,7 +1052,7 @@ td.actions button {
   display: none;
 }
 
-.ticket fieldset:disabled select.status {
+.ticket .fact > select.status:disabled {
   color: var(--accent-text);
   -webkit-text-fill-color: var(--accent-text);
 }
@@ -1085,6 +1085,46 @@ td.actions button {
 
 .fact input.unset:not(:focus)::-webkit-datetime-edit {
   display: none;
+}
+
+.ticket-title .link {
+  color: var(--muted);
+}
+
+.tasks {
+  margin-bottom: 20px;
+}
+
+.tasks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tasks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tasks li .link {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tasks form {
+  display: flex;
+  gap: 8px;
+  margin: 4px -10px 0;
+}
+
+.tasks form input {
+  flex: 1;
+  min-width: 0;
+  border-color: transparent;
 }
 
 .blocker {
@@ -1221,6 +1261,16 @@ td.actions button {
   margin-bottom: 6px;
   cursor: pointer;
   touch-action: none;
+}
+
+/* Not draggable, so a finger on it can scroll. */
+.card-item.story {
+  touch-action: auto;
+}
+
+.card-story {
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .card-item:not(.has-epic) {

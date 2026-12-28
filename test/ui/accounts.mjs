@@ -74,6 +74,16 @@ export async function accounts({ page, base, step }) {
     await page.getByRole('button', { name: 'Only mine' }).click();
   });
 
+  await step('add a task to a story', async () => {
+    await page.locator('.tabs a', { hasText: 'Backlog' }).click();
+    await page.locator('ol.rows li .title', { hasText: 'First item' }).click();
+    await modal.getByLabel('Add a task').fill('Part one');
+    await page.keyboard.press('Enter');
+    await modal.getByText('0 of 1 done').waitFor({ timeout: 3000 });
+    await modal.getByRole('button', { name: 'Close' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+  });
+
   await step('account page', async () => {
     await page.getByRole('link', { name: 'Admin Person' }).click();
     await page.getByText('Change password').first().waitFor({ timeout: 3000 });
@@ -103,12 +113,17 @@ export async function accounts({ page, base, step }) {
     await page.locator('ol.rows .title').first().click();
     for (const field of ['Title', 'Status', 'Description', 'Priority']) assert(await modal.getByLabel(field).first().isDisabled(), `viewer can edit ${field}`);
     assert(!(await modal.getByRole('button', { name: 'More actions' }).count()), 'viewer sees More actions');
+    assert(!(await modal.getByLabel('Add a task').count()), 'viewer can add a task');
+    assert(!(await modal.getByRole('button', { name: /^Take/ }).count()), 'viewer can take a task out');
+    await modal.getByRole('button', { name: /Part one/ }).click();
+    await modal.getByRole('button', { name: /^Part of .*First item/ }).click();
+    await modal.getByText('0 of 1 done').waitFor({ timeout: 3000 });
     await modal.getByRole('button', { name: /history$/i }).click();
     await modal.locator('.activity li', { hasText: 'created the item' }).waitFor({ timeout: 3000 });
     assert(!(await modal.getByLabel('Comment', { exact: true }).count()), 'viewer can comment');
     await page.keyboard.press('Escape');
     await page.locator('.tabs a', { hasText: 'Board' }).click();
-    const card = page.locator('.card-item').first();
+    const card = page.locator('.card-item .card-title', { hasText: 'Part one' }).locator('..');
     await card.waitFor({ timeout: 3000 });
     assert(!(await page.getByRole('button', { name: 'Clear done' }).count()), 'viewer sees Clear done');
     assert((await card.getAttribute('aria-disabled')) === 'true', 'viewer can drag cards');

@@ -16,14 +16,16 @@ import { buildLanes, groupByColumn, laneKey, matchesFilter, moveInRanking, sizeO
 import type { BoardColumn, Item } from '../../../shared/types';
 import { api } from '../api';
 import { TYPE_LABEL, type ProjectCtx } from '../board';
-import { Avatar, LabelChips, MoscowChip } from '../ui';
+import { Avatar, LabelChips, MoscowChip, StoryProgress, progressText } from '../ui';
 import { BoardConfig, NewBoard } from './BoardConfig';
 import { NoSprint, SprintBar } from './Sprint';
 
 // Space picks up and drops; Enter is left free to open the item.
 const KEYS = { start: ['Space'], cancel: ['Escape'], end: ['Space'] } as Record<'start' | 'cancel' | 'end', KeyboardCode[]>;
 // Droppable id of one lane's part of a column. Without swimlanes there is one lane with key ''.
-const cellKey = (lane: string, column: number) => `${lane}|${column}`;
+const cellKey = (lane: string, column: number | 'stories') => `${lane}|${column}`;
+// The fixed first column. Stories stay in it, because their status follows their tasks.
+const STORIES = { id: 'stories' as const, name: 'Stories', wipLimit: null };
 
 export function BoardView({ ctx }: { ctx: ProjectCtx }) {
   const { board, canEdit } = ctx;
@@ -66,14 +68,16 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
   const sprint = board.releases.find((r) => r.status === 'active');
   // "Clear done" on a Kanban board hides items that were done when it was pressed.
   const cleared = (i: Item) => !scrum && !!current?.clearedAt && !!i.doneAt && i.doneAt <= current.clearedAt;
-  const toClear = current && !scrum ? groupByColumn(current.columns, items.filter((i) => i.doneAt && !cleared(i) && matchesFilter(i, current.filter))) : new Map();
-  const toClearCount = [...toClear.values()].reduce((n, g) => n + g.length, 0);
+  const toClear = current && !scrum ? items.filter((i) => i.doneAt && !cleared(i) && matchesFilter(i, current.filter)) : [];
+  const toClearCount = toClear.filter((i) => i.type === 'story' || current!.columns.some((c) => c.statusIds.includes(i.statusId))).length;
   const shown = useMemo(() => {
     if (!current) return [];
     const q = search.trim().toLowerCase();
+    // A story is in the sprint when it or one of its tasks is.
+    const inSprint = new Set(items.filter((i) => i.releaseId === sprint?.id).flatMap((i) => [i.id, i.storyId]));
     return items.filter(
       (i) =>
-        (!scrum || i.releaseId === sprint?.id) &&
+        (!scrum || inSprint.has(i.id)) &&
         !cleared(i) &&
         matchesFilter(i, current.filter) &&
         (!onlyMine || i.assigneeId === ctx.user.id) &&
@@ -82,18 +86,19 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
     );
   }, [current, items, search, onlyMine, onlyBugs, scrum, sprint]);
   // Per column across all lanes (for WIP counts), then per lane and column.
-  const groups = useMemo(() => (current ? groupByColumn(current.columns, shown) : new Map<number, Item[]>()), [current, shown]);
-  const lanes = useMemo(() => buildLanes(swimlanes, [...groups.values()].flat(), board.epics, ctx.accounts), [swimlanes, groups, board.epics]);
+  const stories = useMemo(() => shown.filter((i) => i.type === 'story'), [shown]);
+  const groups = useMemo(() => (current ? groupByColumn(current.columns, shown.filter((i) => i.type !== 'story')) : new Map<number, Item[]>()), [current, shown]);
+  const lanes = useMemo(() => buildLanes(swimlanes, [...stories, ...[...groups.values()].flat()], board.epics, ctx.accounts), [swimlanes, stories, groups, board.epics]);
   const cells = useMemo(() => {
     const map = new Map<string, Item[]>();
-    for (const [columnId, list] of groups)
+    for (const [columnId, list] of [[STORIES.id, stories] as const, ...groups])
       for (const i of list) {
         const key = cellKey(laneKey(i, swimlanes, ctx.accounts), columnId);
         map.set(key, [...(map.get(key) ?? []), i]);
       }
     return map;
-  }, [groups, swimlanes]);
-  const shownCount = [...groups.values()].reduce((n, g) => n + g.length, 0);
+  }, [stories, groups, swimlanes]);
+  const shownCount = [...groups.values()].reduce((n, g) => n + g.length, stories.length);
 
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!current || !over) return;
@@ -220,6 +225,10 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
       <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={onDragEnd}>
         {swimlanes === 'none' ? (
           <div className="kanban">
+            <section className="kanban-column" aria-label={STORIES.name}>
+              <ColumnHeader column={STORIES} count={stories.length} />
+              <Cell ctx={ctx} id={cellKey('', STORIES.id)} items={stories} disabled />
+            </section>
             {current.columns.map((column) => (
               <section key={column.id} className="kanban-column" aria-label={column.name}>
                 <ColumnHeader column={column} count={groups.get(column.id)!.length} />
@@ -230,6 +239,9 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
         ) : (
           <div className="kanban lanes">
             <div className="lane-row lane-heads">
+              <section className="kanban-column" aria-label={STORIES.name}>
+                <ColumnHeader column={STORIES} count={stories.length} />
+              </section>
               {current.columns.map((column) => (
                 <section key={column.id} className="kanban-column" aria-label={column.name}>
                   <ColumnHeader column={column} count={groups.get(column.id)!.length} />
@@ -249,7 +261,8 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
 
 function LaneRow(props: { ctx: ProjectCtx; lane: Lane; columns: BoardColumn[]; cells: Map<string, Item[]>; open: boolean; onToggle: () => void }) {
   const { lane } = props;
-  const count = props.columns.reduce((n, c) => n + (props.cells.get(cellKey(lane.key, c.id))?.length ?? 0), 0);
+  const columns = [STORIES, ...props.columns];
+  const count = columns.reduce((n, c) => n + (props.cells.get(cellKey(lane.key, c.id))?.length ?? 0), 0);
   return (
     <section className="lane" aria-label={`Lane ${lane.name}`}>
       <header>
@@ -260,9 +273,9 @@ function LaneRow(props: { ctx: ProjectCtx; lane: Lane; columns: BoardColumn[]; c
       </header>
       {props.open && (
         <div className="lane-row">
-          {props.columns.map((c) => (
+          {columns.map((c) => (
             <div key={c.id} className="lane-cell" aria-label={`${c.name}, ${lane.name}`}>
-              <Cell ctx={props.ctx} id={cellKey(lane.key, c.id)} items={props.cells.get(cellKey(lane.key, c.id)) ?? []} disabled={!lane.patch} />
+              <Cell ctx={props.ctx} id={cellKey(lane.key, c.id)} items={props.cells.get(cellKey(lane.key, c.id)) ?? []} disabled={!lane.patch || c.id === STORIES.id} />
             </div>
           ))}
         </div>
@@ -271,7 +284,7 @@ function LaneRow(props: { ctx: ProjectCtx; lane: Lane; columns: BoardColumn[]; c
   );
 }
 
-function ColumnHeader({ column, count }: { column: BoardColumn; count: number }) {
+function ColumnHeader({ column, count }: { column: Pick<BoardColumn, 'name' | 'wipLimit'>; count: number }) {
   const over = column.wipLimit != null && count > column.wipLimit;
   return (
     <header>
@@ -299,7 +312,10 @@ function Cell({ ctx, id, items, disabled }: { ctx: ProjectCtx; id: string; items
 }
 
 function Card({ ctx, item }: { ctx: ProjectCtx; item: Item }) {
-  const sortable = useSortable({ id: item.id, disabled: !ctx.canEdit });
+  const isStory = item.type === 'story';
+  const sortable = useSortable({ id: item.id, disabled: !ctx.canEdit || isStory });
+  const tasks = isStory ? ctx.board.items.filter((i) => i.storyId === item.id) : [];
+  const story = ctx.board.items.find((i) => i.id === item.storyId);
   const epic = ctx.board.epics.find((e) => e.id === item.epicId);
   const status = ctx.board.statuses.find((s) => s.id === item.statusId)?.name;
   const blockers = ctx.blockers.get(item.id) ?? [];
@@ -316,12 +332,12 @@ function Card({ ctx, item }: { ctx: ProjectCtx; item: Item }) {
     <li
       ref={sortable.setNodeRef}
       style={style}
-      className={`card-item ${epic ? 'has-epic' : ''} ${sortable.isDragging ? 'dragging' : ''}`}
-      {...sortable.attributes}
+      className={`card-item ${isStory ? 'story' : ''} ${epic ? 'has-epic' : ''} ${sortable.isDragging ? 'dragging' : ''}`}
+      {...(isStory ? {} : sortable.attributes)}
       {...listeners}
       tabIndex={0}
       role="button"
-      aria-label={`${key} ${item.title}, ${status}, ${item.assigneeName ?? 'unassigned'}`}
+      aria-label={`${key} ${item.title}, ${status}, ${item.assigneeName ?? 'unassigned'}${isStory ? `, ${progressText(tasks)}` : story ? `, part of ${story.title}` : ''}`}
       onClick={() => ctx.open(item.id)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !sortable.isDragging) ctx.open(item.id);
@@ -330,7 +346,8 @@ function Card({ ctx, item }: { ctx: ProjectCtx; item: Item }) {
     >
       <div className="card-top">
         <span className="muted">{key}</span>
-        <span className={`chip type-${item.type}`}>{TYPE_LABEL[item.type]}</span>
+        {/* In the Stories column the type is known, but the status is not. */}
+        <span className={`chip ${isStory ? 'muted' : `type-${item.type}`}`}>{isStory ? status : TYPE_LABEL[item.type]}</span>
         {blockers.length > 0 && (
           <span className="chip warn" title={`Blocked by ${blockers.map((b) => ctx.itemKey(b)).join(', ')}`}>
             Blocked
@@ -338,6 +355,8 @@ function Card({ ctx, item }: { ctx: ProjectCtx; item: Item }) {
         )}
       </div>
       <div className="card-title">{item.title}</div>
+      {story && <div className="card-story muted">Part of {story.title}</div>}
+      {isStory && <StoryProgress tasks={tasks} />}
       <LabelChips ids={item.labelIds} labels={ctx.board.labels} />
       <div className="card-bottom">
         <MoscowChip moscow={item.moscow} />

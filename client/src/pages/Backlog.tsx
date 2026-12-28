@@ -181,7 +181,8 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
       <span className="num" title="Suggested score: benefit (priority plus urgency) for the work involved. Higher is better.">
         {itemScore ?? '–'}
       </span>
-      {ctx.canEdit ? (
+      {/* A story with tasks takes its status from them. */}
+      {ctx.canEdit && !ctx.board.items.some((i) => i.storyId === item.id) ? (
         <select
           value={item.statusId}
           aria-label="Status"

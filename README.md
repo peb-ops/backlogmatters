@@ -23,6 +23,7 @@ The **Board** tab runs the work the backlog plans.
 - **Workflow:** each project has its own statuses (Settings → Workflow), each in a to-do, in-progress or done category.
 - **Scrum and Kanban boards:** several per project. Columns map to one or more statuses, with optional WIP limits. Dragging a
   card changes its status; the card order is the backlog rank.
+- **Stories column:** always first, showing how many tasks of each story are done. The other columns hold tasks and bugs.
 - **Sprints:** a Scrum board shows the active sprint (a release you start), with Start sprint, Complete sprint (unfinished items
   move to the next planned release or the backlog) and a burndown chart. Completed sprints keep their burndown on the Plan tab.
 - **Kanban:** Clear done hides finished cards from that board; they stay in the backlog.

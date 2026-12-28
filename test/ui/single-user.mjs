@@ -54,6 +54,16 @@ export async function singleUser({ page, base, step, outDir }) {
       await page.locator('ol.rows li', { hasText: t }).waitFor({ timeout: 3000 });
     }
     assert((await rows.count()) === titles.length, `expected ${titles.length} rows`);
+    // Stories keep to their own column on the board; the steps below move cards between columns.
+    await page.evaluate(async () => {
+      const headers = { 'content-type': 'application/json', 'x-requested-with': 'bm' };
+      for (let id = 1; id <= 6; id++) {
+        const res = await fetch(`/api/items/${id}`, { method: 'PATCH', headers, body: '{"type":"task"}' });
+        if (!res.ok) throw new Error(`item ${id}: ${res.status}`);
+      }
+    });
+    await page.reload();
+    await rows.first().waitFor();
   });
 
   await step('create an epic', async () => {
@@ -299,9 +309,9 @@ export async function singleUser({ page, base, step, outDir }) {
     assert((await cards.count()) === total, 'quick filters not cleared');
   });
 
-  await step('board: a saved filter (Story and label Frontend) survives a reload', async () => {
+  await step('board: a saved filter (Task and label Frontend) survives a reload', async () => {
     await page.getByRole('button', { name: 'Configure board' }).click();
-    await modal.getByLabel('Type: Story').check();
+    await modal.getByLabel('Type: Task').check();
     await modal.getByLabel('Label: Frontend').check();
     await modal.getByRole('button', { name: 'Save' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
@@ -312,7 +322,7 @@ export async function singleUser({ page, base, step, outDir }) {
     // Counts follow what is shown.
     assert((await column('New').locator('header .num').innerText()).trim() === '1', 'column count ignores the filter');
     await page.getByRole('button', { name: 'Configure board' }).click();
-    await modal.getByLabel('Type: Story').uncheck();
+    await modal.getByLabel('Type: Task').uncheck();
     await modal.getByLabel('Label: Frontend').uncheck();
     await modal.getByRole('button', { name: 'Save' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
@@ -373,7 +383,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await modal.getByRole('button', { name: 'Save' }).click();
       await modal.waitFor({ state: 'detached', timeout: 3000 });
       const headers = await page.locator('.kanban-column header .grow').allInnerTexts();
-      assert(headers.join() === 'To do,In progress,Done', `columns: ${headers.join()}`);
+      assert(headers.join() === 'Stories,To do,In progress,Done', `columns: ${headers.join()}`);
 
       await page.getByRole('button', { name: 'Configure board' }).click();
       await modal.getByRole('button', { name: 'Add column' }).click();
@@ -405,7 +415,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await page.reload();
       await column('Waiting').waitFor({ timeout: 3000 });
       const order = await page.locator('.kanban-column header .grow').allInnerTexts();
-      assert(order.join() === 'To do,In progress,Waiting,Done', `column order after reorder: ${order.join()}`);
+      assert(order.join() === 'Stories,To do,In progress,Waiting,Done', `column order after reorder: ${order.join()}`);
 
       // Clear done hides the Done cards on this board only.
       assert(await column('Done').locator('.card-item').count(), 'no done cards to clear');
