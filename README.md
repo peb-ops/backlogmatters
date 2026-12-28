@@ -114,6 +114,25 @@ $item = Invoke-RestMethod "$api/projects/$($project.id)/items" -Method Post -Hea
 Invoke-RestMethod "$api/items/$($item.id)"
 ```
 
+## AI assistants (MCP)
+
+`dist/mcp.cjs` is an MCP server that lets an AI assistant plan and track work in all your projects: read boards and items, search,
+create projects, epics, sprints and items, move and rank items, run sprints, and comment. It cannot delete anything.
+
+Set it up once per PC. Run `npm install` and `npm run build` in this folder, then add this to the assistant's MCP settings, with the
+real path:
+
+```json
+{
+  "mcpServers": {
+    "backlogmatters": { "command": "node", "args": ["C:/path/to/backlogmatters/dist/mcp.cjs"] }
+  }
+}
+```
+
+BacklogMatters itself must be running, in Docker or not. If it is not at `http://127.0.0.1:4780`, set its address in the environment
+variable `BM_URL`. An installation with sign-in on is not supported yet.
+
 ## Layout
 
 | Path | Contents |
@@ -121,6 +140,7 @@ Invoke-RestMethod "$api/items/$($item.id)"
 | `shared/` | Types and pure logic (score, grooming checks, dependency cycles) used by server and client |
 | `server/src/store.ts` | The only module that talks to the database |
 | `server/src/routes/` | HTTP API |
+| `server/src/mcp.ts` | MCP server for AI assistants; uses the HTTP API |
 | `client/src/` | React web client |
 | `packaging/` | Launchers and the end-user README copied into the zip |
 

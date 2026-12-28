@@ -17,10 +17,8 @@ fs.rmSync(outDir, { recursive: true, force: true });
 const browser = await chromium.launch({ executablePath: findBrowser(), headless: !process.env.BM_HEADED });
 const results = [];
 
-for (const [suite, flag, run] of [
-  ['single-user', false, singleUser],
-  ['accounts', true, accounts],
-]) {
+// Each suite has its own server, database and page, so they can run side by side.
+async function runSuite(suite, flag, run) {
   const server = await startServer({ accounts: flag });
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
@@ -34,6 +32,7 @@ for (const [suite, flag, run] of [
     server.stop();
   }
 }
+await Promise.all([runSuite('single-user', false, singleUser), runSuite('accounts', true, accounts)]);
 await browser.close();
 
 const failed = results.filter((r) => r.failure);

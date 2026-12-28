@@ -8,3 +8,5 @@ ApiV1-HidesAppOnlyRoutes,T-017,npm run build; port 4795 free,"Board payload and 
 ApiV1-RequiresSignIn,T-017,npm run build; port 4796 free,"With accounts on, /api/v1 returns 401 without signing in"
 Search-FindsAcrossProjects,T-018,npm run build; port 4798 free,"Search finds items in two projects by word, an exact key comes first, and the status filter narrows the results"
 Search-HidesPrivateProjects,T-018,npm run build; port 4799 free,"With accounts on, a user without access finds nothing in someone else's project; without signing in, search returns 401"
+Mcp-TracksWork,T-019,npm run build; port 4801 free,"An MCP client on the older protocol version creates a project and an item, finishes it, and the app shows it as done"
+Mcp-ExplainsAppNotRunning,T-019,npm run build; port 4802 free,"With the app stopped, a tool returns an error that says how to start it, instead of crashing"

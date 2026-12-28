@@ -28,5 +28,11 @@ Sign-in and administration (off by default)
   If you later forget the administrator password, double-click
   "Reset Admin Password" and follow the prompts.
 
+AI assistants (MCP)
+  An assistant that supports MCP can read and update your projects while
+  BacklogMatters is running. In its MCP settings, add a server with the
+  command  runtime\node.exe  and the argument  app\mcp.cjs , both written
+  with the full path of this folder. This does not work with sign-in on.
+
 Removing
   Delete this folder. Nothing else was installed on the PC.

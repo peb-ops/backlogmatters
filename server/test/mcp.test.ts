@@ -1,0 +1,131 @@
+import type { AddressInfo } from 'node:net';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { openDb } from '../src/db';
+import { Store } from '../src/store';
+
+const server = createApp(new Store(openDb(':memory:')), { accounts: false }).listen(0, '127.0.0.1');
+const clients: Client[] = [];
+
+async function connect(url: string): Promise<Client> {
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  const env = { ...(process.env as Record<string, string>), BM_URL: url };
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: ['--import', 'tsx', 'server/src/mcp.ts'], env }));
+  clients.push(client);
+  return client;
+}
+
+let mcp: Client;
+async function raw(name: string, args: Record<string, unknown> = {}, client = mcp) {
+  const res = await client.callTool({ name, arguments: args });
+  return { failed: !!res.isError, text: (res.content as { text: string }[])[0].text };
+}
+async function ok(name: string, args: Record<string, unknown> = {}): Promise<any> {
+  const { failed, text } = await raw(name, args);
+  expect(failed, text).toBe(false);
+  return JSON.parse(text);
+}
+
+beforeAll(async () => {
+  if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
+  mcp = await connect(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+}, 20_000);
+afterAll(async () => {
+  await Promise.all(clients.map((c) => c.close()));
+  server.close();
+});
+
+describe('MCP server', () => {
+  it('has no delete tools and marks the read tools', async () => {
+    const { tools } = await mcp.listTools();
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(['get_board', 'get_item', 'get_project', 'list_projects', 'search_items']);
+    expect(tools.map((t) => t.name).filter((n) => /delete|remove/.test(n))).toEqual([]);
+    expect(tools).toHaveLength(14);
+  });
+
+  it('goes from a new project to a finished item', async () => {
+    await ok('create_project', { name: 'Web', key: 'web' });
+    expect((await ok('list_projects'))[0]).toMatchObject({ key: 'WEB', itemCount: 0 });
+    const epic = await ok('create_epic', { project: 'WEB', title: 'Checkout' });
+    const sprint = await ok('create_sprint', { project: 'WEB', name: 'Sprint 1', startDate: '2027-01-04', endDate: '2027-01-15' });
+    const first = await ok('create_item', { project: 'WEB', title: 'Cart', type: 'story', size: 'M', labels: ['ui'], epicId: epic.id, sprintId: sprint.id });
+    expect(first).toMatchObject({ key: 'WEB-1', status: 'New', size: 'M', labels: ['ui'], epicId: epic.id, sprintId: sprint.id });
+    for (const title of ['Pay', 'Mail']) await ok('create_item', { project: 'WEB', title });
+
+    await ok('rank_item', { item: 'WEB-3' });
+    await ok('rank_item', { item: 'WEB-1', before: 'web-2' });
+    const order = async () => (await ok('get_board', { project: 'WEB' }))[0].items.map((i: any) => i.key);
+    expect(await order()).toEqual(['WEB-3', 'WEB-1', 'WEB-2']);
+    await ok('rank_item', { item: 'WEB-2', before: 'WEB-1' });
+    expect(await order()).toEqual(['WEB-3', 'WEB-2', 'WEB-1']);
+
+    expect((await ok('start_sprint', { project: 'WEB', sprintId: sprint.id })).status).toBe('active');
+    const moved = await ok('update_item', { item: 'WEB-1', status: 'in progress', assignee: 'Sam', priority: 'must' });
+    expect(moved).toMatchObject({ status: 'In progress', assignee: 'Sam', priority: 'must', title: 'Cart', size: 'M', labels: ['ui'] });
+    await ok('add_comment', { item: 'WEB-1', body: 'Works on phones too' });
+    await ok('update_item', { item: 'WEB-1', status: 'Done', assignee: null });
+    await ok('update_item', { item: 'WEB-2', sprintId: sprint.id });
+    expect(await ok('complete_sprint', { project: 'WEB', sprintId: sprint.id, moveOpenItemsTo: null })).toEqual({ moved: 1 });
+
+    const item = await ok('get_item', { item: 'WEB-1' });
+    expect(item).toMatchObject({ status: 'Done', assignee: null, blockedBy: [] });
+    expect(item.comments).toMatchObject([{ body: 'Works on phones too' }]);
+    const board = await ok('get_board', { project: 'WEB' });
+    expect(board.at(-1)).toEqual({ status: 'Done', count: 1 });
+    expect((await ok('get_board', { project: 'WEB', sprintId: sprint.id, includeDone: true })).at(-1).items).toHaveLength(1);
+    expect(await ok('search_items', { words: 'cart', status: 'done' })).toMatchObject({ total: 1, items: [{ key: 'WEB-1' }] });
+    expect((await ok('get_project', { project: 'WEB' })).sprints[0].status).toBe('done');
+  });
+
+  it('lists blockers that are still open', async () => {
+    const api = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
+    const id = async (key: string) => (await (await fetch(`${api}/search?q=${key}`)).json()).items[0].id;
+    for (const blocker of ['WEB-1', 'WEB-3'])
+      await fetch(`${api}/items/${await id('WEB-2')}/dependencies`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'bm' },
+        body: JSON.stringify({ blockerId: await id(blocker) }),
+      });
+    expect((await ok('get_item', { item: 'WEB-2' })).blockedBy).toEqual([{ key: 'WEB-3', title: 'Mail' }]);
+  });
+
+  it('reads boards longer than one page', async () => {
+    await ok('create_project', { name: 'Long', key: 'LONG' });
+    const p = (await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/projects`)).json()).find((x: any) => x.key === 'LONG');
+    for (let n = 1; n <= 205; n++)
+      await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/projects/${p.id}/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'bm' },
+        body: JSON.stringify({ title: `Item ${n}` }),
+      });
+    expect((await ok('get_board', { project: 'LONG' }))[0].items.at(-1).key).toBe('LONG-205');
+  });
+
+  it('explains mistakes', async () => {
+    const cases: [string, Record<string, unknown>, string][] = [
+      ['get_project', { project: 'NOPE' }, 'Projects: '],
+      ['get_item', { item: 'WEB-99' }, 'no item WEB-99'],
+      ['update_item', { item: 'WEB-1', status: 'Doing' }, 'Statuses: New, Ready, In progress, Done'],
+      ['update_item', { item: 'WEB-1', state: 'Done' }, 'state'],
+      ['rank_item', { item: 'WEB-1', before: 'LONG-1' }, 'same project'],
+      ['create_item', { project: 'WEB', title: '' }, 'title'],
+    ];
+    for (const [name, args, message] of cases) {
+      const res = await raw(name, args);
+      expect(res.failed, name).toBe(true);
+      expect(res.text).toContain(message);
+    }
+  });
+
+  it('says when the app is not running, or needs sign-in', async () => {
+    const stopped = await raw('list_projects', {}, await connect('http://127.0.0.1:1'));
+    expect(stopped).toMatchObject({ failed: true, text: expect.stringContaining('docker compose up -d') });
+    const locked = createApp(new Store(openDb(':memory:'))).listen(0, '127.0.0.1');
+    await new Promise((resolve) => locked.once('listening', resolve));
+    const refused = await raw('list_projects', {}, await connect(`http://127.0.0.1:${(locked.address() as AddressInfo).port}`));
+    locked.close();
+    expect(refused).toMatchObject({ failed: true, text: expect.stringContaining('sign-in') });
+  }, 20_000);
+});

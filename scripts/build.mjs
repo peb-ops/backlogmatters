@@ -1,4 +1,5 @@
-// Builds the web client into dist/client and the server into a single file, dist/server.cjs.
+// Builds the web client into dist/client and the server and the MCP server into
+// one file each, dist/server.cjs and dist/mcp.cjs.
 import { build as bundle } from 'esbuild';
 import { build as buildClient } from 'vite';
 
@@ -9,8 +10,9 @@ await buildClient({ define });
 
 await bundle({
   define,
-  entryPoints: ['server/src/index.ts'],
-  outfile: 'dist/server.cjs',
+  entryPoints: { server: 'server/src/index.ts', mcp: 'server/src/mcp.ts' },
+  outdir: 'dist',
+  outExtension: { '.js': '.cjs' },
   bundle: true,
   platform: 'node',
   target: 'node20',

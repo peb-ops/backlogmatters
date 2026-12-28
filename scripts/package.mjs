@@ -45,7 +45,7 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.rmSync(zip, { force: true });
 fs.mkdirSync(path.join(out, 'runtime'), { recursive: true });
 
-fs.cpSync('dist/server.cjs', path.join(out, 'app/server.cjs'));
+for (const file of ['server.cjs', 'mcp.cjs']) fs.cpSync(path.join('dist', file), path.join(out, 'app', file));
 fs.cpSync('dist/client', path.join(out, 'app/client'), { recursive: true });
 
 // Only the run-time parts of the SQLite driver; the rest of node_modules is already inside server.cjs.
