@@ -209,6 +209,13 @@ const MIGRATIONS: string[] = [
   ALTER TABLE items ADD COLUMN story_id INTEGER REFERENCES items(id) ON DELETE SET NULL;
   CREATE INDEX items_story ON items(story_id);
   `,
+  // Boards can have a row per story. Boards without rows switch to it; the column is replaced to widen its check.
+  `
+  ALTER TABLE boards RENAME COLUMN swimlanes TO old_swimlanes;
+  ALTER TABLE boards ADD COLUMN swimlanes TEXT NOT NULL DEFAULT 'story' CHECK (swimlanes IN ('none','story','epic','assignee','type','moscow'));
+  UPDATE boards SET swimlanes = old_swimlanes WHERE old_swimlanes <> 'none';
+  ALTER TABLE boards DROP COLUMN old_swimlanes;
+  `,
 ];
 
 /** Brings the database up to `target` migrations. Tests pass a lower target to build an old database. */

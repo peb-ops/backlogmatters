@@ -372,7 +372,7 @@ const exportFile = z.object({
       z.object({
         name: z.string(),
         kind: z.enum(['scrum', 'kanban']),
-        swimlanes: z.enum(['none', 'epic', 'assignee', 'type', 'moscow']).default('none'),
+        swimlanes: z.enum(['none', 'story', 'epic', 'assignee', 'type', 'moscow']).default('none'),
         clearedAt: z.string().nullish(),
         columns: z.array(z.object({ name: z.string(), wipLimit: z.number().nullish(), statuses: z.array(z.string()) })),
         filter: z

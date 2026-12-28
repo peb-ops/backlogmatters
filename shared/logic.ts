@@ -67,29 +67,49 @@ export function matchesFilter(item: Pick<Item, 'type' | 'epicId' | 'assigneeName
   );
 }
 
-export type LaneFields = Pick<Item, 'epicId' | 'type' | 'moscow' | 'assigneeId' | 'assigneeName'>;
+export type LaneFields = Pick<Item, 'id' | 'title' | 'storyId' | 'epicId' | 'type' | 'moscow' | 'assigneeId' | 'assigneeName'>;
 
 /** A swimlane. `patch` is the item change that moves a card into it; null when cards cannot be moved in, as with stories, which have their own column. */
 export interface Lane {
   key: string;
   name: string;
   patch: Partial<LaneFields> | null;
+  /** The epic a story row is shown under. */
+  group?: { key: string; name: string };
 }
 
 /** Which lane an item belongs to. With accounts on, assignee lanes are by user; otherwise by the typed name. */
 export function laneKey(item: LaneFields, by: Swimlanes, accounts: boolean): string {
-  if (by === 'epic') return item.epicId == null ? 'none' : String(item.epicId);
+  if (by === 'story' || by === 'epic') {
+    const storyId = item.type === 'story' ? item.id : item.storyId;
+    if (storyId != null) return `s${storyId}`;
+    return by === 'story' || item.epicId == null ? 'none' : String(item.epicId);
+  }
   if (by === 'type') return item.type;
   if (by === 'moscow') return item.moscow ?? 'none';
   if (by === 'assignee') return accounts && item.assigneeId != null ? `u${item.assigneeId}` : item.assigneeName ? `n${item.assigneeName}` : 'none';
   return '';
 }
 
-/** The lanes that have at least one of `items`, in display order; the "not set" lane goes last. */
+/**
+ * The lanes that have at least one of `items`, in display order; the "not set" lane goes last. By story or epic, every
+ * story in `items` has its own lane, so `items` must include the story of each task. By story, "No story" is always
+ * there, to drop tasks in that should leave their story.
+ */
 export function buildLanes(by: Swimlanes, items: LaneFields[], epics: Pick<Epic, 'id' | 'title'>[], accounts: boolean): Lane[] {
   if (by === 'none') return [{ key: '', name: '', patch: {} }];
   let all: Lane[];
-  if (by === 'epic') all = [...epics.map((e) => ({ key: String(e.id), name: e.title, patch: { epicId: e.id } })), { key: 'none', name: 'No epic', patch: { epicId: null } }];
+  if (by === 'story' || by === 'epic') {
+    const rows = (epicId?: number | null): Lane[] =>
+      items
+        .filter((i) => i.type === 'story' && (epicId === undefined || i.epicId === epicId))
+        .map((i) => ({ key: `s${i.id}`, name: i.title, patch: by === 'epic' ? { storyId: i.id, epicId: i.epicId } : { storyId: i.id } }));
+    if (by === 'story') return [...rows(), { key: 'none', name: 'No story', patch: { storyId: null } }];
+    all = [...epics, { id: null, title: 'No epic' }].flatMap(({ id, title }) => {
+      const key = id == null ? 'none' : String(id);
+      return [...rows(id), { key, name: 'No story', patch: { storyId: null, epicId: id } }].map((l) => ({ ...l, group: { key, name: title } }));
+    });
+  }
   else if (by === 'type') all = (Object.keys(TYPE_LABEL) as ItemType[]).map((t) => ({ key: t, name: TYPE_LABEL[t], patch: t === 'story' ? null : { type: t } }));
   else if (by === 'moscow') all = [...MOSCOW.map((m) => ({ key: m, name: MOSCOW_LABEL[m], patch: { moscow: m } })), { key: 'none', name: 'Not set', patch: { moscow: null } }];
   else {

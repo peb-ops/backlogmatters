@@ -351,12 +351,28 @@ describe('swimlanes', () => {
   const lanes = (by: Parameters<typeof buildLanes>[0], items: Item[], accounts = false) =>
     buildLanes(by, items, [{ id: 2, title: 'Beta' }, { id: 1, title: 'Alpha' }], accounts).map((l) => [l.key, l.name, l.patch]);
 
-  it('orders epic lanes as given, then "No epic", and hides empty lanes', () => {
-    expect(lanes('epic', [item({ epicId: null }), item({ epicId: 1 })])).toEqual([
-      ['1', 'Alpha', { epicId: 1 }],
-      ['none', 'No epic', { epicId: null }],
+  const story = item({ id: 1, title: 'Trip', epicId: 1 });
+  const task = item({ id: 2, type: 'task', storyId: 1, epicId: 2 });
+
+  it('gives each story a lane with its tasks, in the given order, then "No story"', () => {
+    expect(lanes('story', [item({ id: 9, title: 'First' }), story, task])).toEqual([
+      ['s9', 'First', { storyId: 9 }],
+      ['s1', 'Trip', { storyId: 1 }],
+      ['none', 'No story', { storyId: null }],
     ]);
+    expect([story, task, item({ id: 3, type: 'bug' })].map((i) => laneKey(i, 'story', false))).toEqual(['s1', 's1', 'none']);
     expect(lanes('none', [])).toEqual([['', '', {}]]);
+  });
+
+  it('groups story lanes by the epic of the story, "No epic" last, and hides empty ones', () => {
+    const items = [item({ id: 9, title: 'Loner', epicId: null }), story, task, item({ id: 3, type: 'bug', epicId: 1 })];
+    expect(lanes('epic', items)).toEqual([
+      ['s1', 'Trip', { storyId: 1, epicId: 1 }],
+      ['1', 'No story', { storyId: null, epicId: 1 }],
+      ['s9', 'Loner', { storyId: 9, epicId: null }],
+    ]);
+    const groups = buildLanes('epic', items, [{ id: 2, title: 'Beta' }, { id: 1, title: 'Alpha' }], false).map((l) => l.group?.name);
+    expect(groups).toEqual(['Alpha', 'Alpha', 'No epic']);
   });
 
   it('orders type and MoSCoW lanes by their fixed order', () => {

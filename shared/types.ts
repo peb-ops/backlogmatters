@@ -175,7 +175,7 @@ export interface Label {
   name: string;
 }
 
-export type Swimlanes = 'none' | 'epic' | 'assignee' | 'type' | 'moscow';
+export type Swimlanes = 'none' | 'story' | 'epic' | 'assignee' | 'type' | 'moscow';
 
 /** Saved board filter: AND across fields, OR within a field; a missing or empty field matches everything. */
 export interface BoardFilter {

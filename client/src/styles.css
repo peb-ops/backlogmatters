@@ -1383,6 +1383,26 @@ button.pressed {
   gap: 10px;
 }
 
+.lane-row + .lane-row {
+  margin-top: 6px;
+}
+
+/* The Stories column stays in view while scrolling sideways, so each row keeps its name. */
+@media (min-width: 701px) {
+  .kanban.lanes > * {
+    min-width: max-content;
+  }
+  .lane-row > :first-child,
+  .lane > header {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+  }
+  .lane > header {
+    width: max-content;
+  }
+}
+
 /* Column headers stay visible while scrolling through lanes. */
 .lane-heads {
   position: sticky;

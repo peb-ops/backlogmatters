@@ -163,6 +163,26 @@ it('gives the burndown the history of tasks outside the sprint, also after they 
   expect(events.find((e) => e.field === 'story')).toMatchObject({ itemId: former.id, oldValue: { id: story.id }, newValue: null });
 });
 
+it('switches boards without rows to story rows and keeps the rest of every board', () => {
+  const db = new Database(':memory:');
+  db.pragma('foreign_keys = ON');
+  migrate(db, 10);
+  db.exec(`
+    INSERT INTO users (id, username, display_name, password_hash, role, created_at) VALUES (1, 'a', 'A', 'x', 'admin', 't');
+    INSERT INTO projects (id, key, name, owner_id, created_at) VALUES (1, 'P', 'P', 1, 't');
+    INSERT INTO statuses (id, project_id, name, category, position) VALUES (1, 1, 'New', 'todo', 0);
+    INSERT INTO boards (id, project_id, name, kind, position, filter, swimlanes) VALUES (1, 1, 'Plain', 'kanban', 0, '{"types":["bug"]}', 'none'), (2, 1, 'People', 'scrum', 1, '{}', 'assignee');
+    INSERT INTO board_columns (id, board_id, name, position) VALUES (1, 1, 'To do', 0);
+    INSERT INTO board_column_statuses (column_id, status_id, board_id) VALUES (1, 1, 1);
+  `);
+  const all = (table: string) => db.prepare(`SELECT * FROM ${table}`).all() as Record<string, unknown>[];
+  const [boards, columns, links] = [all('boards'), all('board_columns'), all('board_column_statuses')];
+  migrate(db);
+  expect(all('boards')).toEqual([{ ...boards[0], swimlanes: 'story' }, boards[1]]);
+  expect(all('board_columns')).toEqual(columns);
+  expect(all('board_column_statuses')).toEqual(links);
+});
+
 it('upgrades an old database without touching its items', () => {
   const db = new Database(':memory:');
   db.pragma('foreign_keys = ON');

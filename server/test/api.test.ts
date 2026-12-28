@@ -185,7 +185,7 @@ describe('boards', () => {
     const load = async () => (await manager<Board>('GET', `/projects/${p.id}/board`)).data;
     const { statuses, boards } = await load();
     const [fresh, ready, doing, done] = statuses.map((s) => s.id);
-    expect(boards.map((b) => [b.name, b.kind, b.swimlanes, b.filter])).toEqual([['Kanban', 'kanban', 'none', {}]]);
+    expect(boards.map((b) => [b.name, b.kind, b.swimlanes, b.filter])).toEqual([['Kanban', 'kanban', 'story', {}]]);
     expect(boards[0].columns.map((c) => [c.name, c.statusIds, c.wipLimit])).toEqual([
       ['New', [fresh], null],
       ['Ready', [ready], null],

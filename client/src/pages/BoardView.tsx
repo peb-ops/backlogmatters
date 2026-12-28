@@ -86,8 +86,14 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
     );
   }, [current, items, search, onlyMine, onlyBugs, scrum, sprint]);
   // Per column across all lanes (for WIP counts), then per lane and column.
-  const stories = useMemo(() => shown.filter((i) => i.type === 'story'), [shown]);
   const groups = useMemo(() => (current ? groupByColumn(current.columns, shown.filter((i) => i.type !== 'story')) : new Map<number, Item[]>()), [current, shown]);
+  // With a row per story, a shown task brings its story along, so that its row has a name.
+  const byStory = swimlanes === 'story' || swimlanes === 'epic';
+  const stories = useMemo(() => {
+    const ids = new Set<number | null>(shown.map((i) => i.id));
+    if (byStory) for (const i of [...groups.values()].flat()) ids.add(i.storyId);
+    return items.filter((i) => i.type === 'story' && ids.has(i.id));
+  }, [items, shown, groups, byStory]);
   const lanes = useMemo(() => buildLanes(swimlanes, [...stories, ...[...groups.values()].flat()], board.epics, ctx.accounts), [swimlanes, stories, groups, board.epics]);
   const cells = useMemo(() => {
     const map = new Map<string, Item[]>();
@@ -248,9 +254,25 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
                 </section>
               ))}
             </div>
-            {lanes.map((lane) => (
-              <LaneRow key={lane.key} ctx={ctx} lane={lane} columns={current.columns} cells={cells} open={!collapsed.has(lane.key)} onToggle={() => toggle(lane.key)} />
-            ))}
+            {swimlanes === 'story'
+              ? lanes.map((lane) => (
+                  <section key={lane.key} className="lane" aria-label={`Lane ${lane.name}`}>
+                    <LaneRow ctx={ctx} lane={lane} columns={current.columns} cells={cells} byStory />
+                  </section>
+                ))
+              : [...new Map(lanes.map((l) => [(l.group ?? l).key, l.group ?? l])).values()].map(({ key, name }) => (
+                  <LaneGroup
+                    key={key}
+                    ctx={ctx}
+                    name={name}
+                    lanes={lanes.filter((l) => (l.group ?? l).key === key)}
+                    columns={current.columns}
+                    cells={cells}
+                    byStory={byStory}
+                    open={!collapsed.has(key)}
+                    onToggle={() => toggle(key)}
+                  />
+                ))}
           </div>
         )}
       </DndContext>
@@ -259,28 +281,45 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
   );
 }
 
-function LaneRow(props: { ctx: ProjectCtx; lane: Lane; columns: BoardColumn[]; cells: Map<string, Item[]>; open: boolean; onToggle: () => void }) {
-  const { lane } = props;
-  const columns = [STORIES, ...props.columns];
-  const count = columns.reduce((n, c) => n + (props.cells.get(cellKey(lane.key, c.id))?.length ?? 0), 0);
+interface RowProps {
+  ctx: ProjectCtx;
+  columns: BoardColumn[];
+  cells: Map<string, Item[]>;
+  byStory: boolean;
+}
+
+/** A heading that folds, with one row under it, or a row per story when grouped by epic. */
+function LaneGroup({ name, lanes, open, onToggle, ...row }: RowProps & { name: string; lanes: Lane[]; open: boolean; onToggle: () => void }) {
+  const count = lanes.flatMap((l) => [STORIES, ...row.columns].map((c) => row.cells.get(cellKey(l.key, c.id))?.length ?? 0)).reduce((n, x) => n + x, 0);
   return (
-    <section className="lane" aria-label={`Lane ${lane.name}`}>
+    <section className="lane" aria-label={`Lane ${name}`}>
       <header>
-        <button className="ghost" aria-expanded={props.open} onClick={props.onToggle}>
-          {props.open ? '▾' : '▸'} {lane.name}
+        <button className="ghost" aria-expanded={open} onClick={onToggle}>
+          {open ? '▾' : '▸'} {name}
         </button>
         <span className="num">{count}</span>
       </header>
-      {props.open && (
-        <div className="lane-row">
-          {columns.map((c) => (
-            <div key={c.id} className="lane-cell" aria-label={`${c.name}, ${lane.name}`}>
-              <Cell ctx={props.ctx} id={cellKey(lane.key, c.id)} items={props.cells.get(cellKey(lane.key, c.id)) ?? []} disabled={!lane.patch || c.id === STORIES.id} />
-            </div>
-          ))}
-        </div>
-      )}
+      {open && lanes.map((lane) => <LaneRow key={lane.key} lane={lane} {...row} />)}
     </section>
+  );
+}
+
+function LaneRow({ ctx, lane, columns, cells, byStory }: RowProps & { lane: Lane }) {
+  const name = lane.group ? `${lane.group.name}, ${lane.name}` : lane.name;
+  return (
+    <div className="lane-row">
+      {[STORIES, ...columns].map((c) => (
+        <div key={c.id} className="lane-cell" role="group" aria-label={`${c.name}, ${name}`}>
+          <Cell
+            ctx={ctx}
+            id={cellKey(lane.key, c.id)}
+            items={cells.get(cellKey(lane.key, c.id)) ?? []}
+            disabled={!lane.patch || c.id === STORIES.id}
+            empty={!byStory ? undefined : c.id === STORIES.id ? lane.name : ''}
+          />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -297,7 +336,7 @@ function ColumnHeader({ column, count }: { column: Pick<BoardColumn, 'name' | 'w
   );
 }
 
-function Cell({ ctx, id, items, disabled }: { ctx: ProjectCtx; id: string; items: Item[]; disabled?: boolean }) {
+function Cell({ ctx, id, items, disabled, empty = 'No items' }: { ctx: ProjectCtx; id: string; items: Item[]; disabled?: boolean; empty?: string }) {
   const { setNodeRef, isOver } = useDroppable({ id, disabled: !ctx.canEdit || disabled });
   return (
     <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
@@ -305,7 +344,7 @@ function Cell({ ctx, id, items, disabled }: { ctx: ProjectCtx; id: string; items
         {items.map((item) => (
           <Card key={item.id} ctx={ctx} item={item} />
         ))}
-        {items.length === 0 && <li className="muted">No items</li>}
+        {items.length === 0 && empty && <li className="muted">{empty}</li>}
       </ol>
     </SortableContext>
   );

@@ -125,7 +125,8 @@ export function BoardConfig({ ctx, def, onClose }: { ctx: ProjectCtx; def: Board
         <Field label="Swimlanes" hint="Group cards into rows. Dragging a card into another row changes that field.">
           <select value={swimlanes} onChange={(e) => setSwimlanes(e.target.value as Swimlanes)}>
             <option value="none">None</option>
-            <option value="epic">Epic</option>
+            <option value="story">Story</option>
+            <option value="epic">Epic, with a row per story</option>
             <option value="assignee">Assignee</option>
             <option value="type">Type</option>
             <option value="moscow">MoSCoW</option>

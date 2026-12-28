@@ -329,7 +329,7 @@ export async function ticket({ page, base, step }) {
   });
 
   // The board steps each get their own project, with a story whose tasks are in two columns.
-  async function storyBoard(name, key) {
+  async function storyBoard(name, key, swimlanes = 'none') {
     const { id } = await api('POST', '/projects', { name, key });
     const add = (body) => api('POST', `/projects/${id}/items`, body);
     const epic = await api('POST', `/projects/${id}/epics`, { title: 'Travel' });
@@ -339,6 +339,15 @@ export async function ticket({ page, base, step }) {
     const task = await add({ title: 'Pack bags', type: 'task', storyId: story.id });
     await add({ title: 'Empty idea', type: 'story' });
     await add({ title: 'Loose bug', type: 'bug' });
+    // Boards are only in the app's own API, not in v1.
+    const appApi = async (method, path, body) => {
+      const res = await fetch(`${base}/api${path}`, { method, headers: { 'content-type': 'application/json', 'x-requested-with': 'bm' }, body: body && JSON.stringify(body) });
+      assert.ok(res.ok, `${method} ${path}: ${res.status}`);
+      return res.json();
+    };
+    const [def] = (await appApi('GET', `/projects/${id}/board`)).boards;
+    assert.equal(def.swimlanes, 'story', 'a new board starts with a row per story');
+    await appApi('PUT', `/projects/${id}/boards/${def.id}`, { name: def.name, columns: def.columns, filter: def.filter, swimlanes });
     const showBoard = async () => {
       await page.goto(`${base}/#/`);
       await page.locator('a.card').first().waitFor();
@@ -347,7 +356,7 @@ export async function ticket({ page, base, step }) {
       patches.length = 0;
     };
     await showBoard();
-    return { id, story, task, showBoard };
+    return { id, epic, story, task, showBoard };
   }
   const column = (name) => page.locator(`section.kanban-column[aria-label="${name}"]`);
   const card = (title) => page.locator('.card-item', { has: page.locator('.card-title', { hasText: title }) });
@@ -412,8 +421,8 @@ export async function ticket({ page, base, step }) {
       await modal.getByLabel('Type: Story').uncheck();
       await modal.getByLabel('Swimlanes').selectOption('epic');
     });
-    assert.equal(await cardTitles(page.locator('.lane-cell[aria-label="Stories, Travel"]')), 'Plan a trip');
-    assert.equal(await cardTitles(page.locator('.lane-cell[aria-label="Stories, No epic"]')), 'Empty idea');
+    assert.equal(await cardTitles(page.locator('.lane-cell[aria-label="Stories, Travel, Plan a trip"]')), 'Plan a trip');
+    assert.equal(await cardTitles(page.locator('.lane-cell[aria-label="Stories, No epic, Empty idea"]')), 'Empty idea');
     await configure(() => modal.getByLabel('Swimlanes').selectOption('none'));
 
     // Clear done takes a finished story along with its tasks.
@@ -482,5 +491,75 @@ export async function ticket({ page, base, step }) {
     await page.locator('ol.rows li', { hasText: 'Quick one' }).waitFor({ timeout: 3000 });
     const { items } = await api('GET', `/projects/${id}/items`);
     assert.deepEqual(items.map((i) => [i.title, i.type]), [['Quick one', 'task']]);
+  });
+
+  const cell = (name) => page.locator(`.lane-cell[aria-label="${name}"]`);
+  const laneNames = async () => page.locator('section.lane').evaluateAll((ls) => ls.map((l) => l.getAttribute('aria-label')).join());
+
+  await step('each story has its own row with its tasks', async () => {
+    const { task, showBoard } = await storyBoard('Story rows', 'SCF', 'story');
+    assert.equal(await laneNames(), 'Lane Plan a trip,Lane Empty idea,Lane No story');
+    assert.equal(await cardTitles(cell('Stories, Plan a trip')), 'Plan a trip');
+    assert.equal(await cardTitles(cell('New, Plan a trip')), 'Pack bags');
+    assert.equal(await cardTitles(cell('Done, Plan a trip')), 'Book hotel');
+    assert.equal(await cardTitles(cell('New, No story')), 'Loose bug');
+
+    // Searching for a task keeps its story, so the row has a name.
+    await page.getByLabel('Search cards').fill('pack');
+    assert.equal(await cardTitles(page.locator('.kanban')), 'Pack bags,Plan a trip');
+    await page.getByLabel('Search cards').fill('');
+
+    // Into another story and another column at once, then out of any story.
+    await drag(page, card('Pack bags'), cell('Ready, Empty idea').locator('ol'));
+    await cell('Ready, Empty idea').locator('.card-item', { hasText: 'Pack bags' }).waitFor({ timeout: 3000 });
+    await card('Empty idea').getByText('0 of 1 done').waitFor({ timeout: 3000 });
+    await showBoard();
+    assert.equal(await cardTitles(cell('Ready, Empty idea')), 'Pack bags');
+    await drag(page, card('Pack bags'), cell('Ready, No story').locator('ol'));
+    await card('Empty idea').getByText('No tasks yet').waitFor({ timeout: 3000 });
+    assert.equal((await api('GET', `/items/${task.id}`)).storyId, null);
+
+    // By keyboard, one column to the right in the same row.
+    await card('Pack bags').focus();
+    for (const key of ['Space', 'ArrowRight', 'Space']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(200);
+    }
+    await cell('In progress, No story').locator('.card-item', { hasText: 'Pack bags' }).waitFor({ timeout: 3000 });
+
+    // Scrolled all the way to Done, the story of each row is still in view.
+    await page.locator('.kanban').evaluate((k) => (k.scrollLeft = k.scrollWidth));
+    const [board, storyBox, doneBox] = await Promise.all([page.locator('.kanban'), card('Plan a trip'), card('Book hotel')].map((l) => l.boundingBox()));
+    assert.ok(storyBox.x >= board.x && storyBox.x + storyBox.width <= doneBox.x, 'the story card is hidden or overlaps the Done column');
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    assert.ok(width <= 390, `the page is ${width}px wide at 390px`);
+  });
+
+  await step('epics group the rows of their stories', async () => {
+    const { id, epic, story, task } = await storyBoard('Epic rows', 'SCG', 'epic');
+    assert.equal(await laneNames(), 'Lane Travel,Lane No epic');
+    // The task has no epic itself, but it sits with its story.
+    await api('PATCH', `/items/${task.id}`, { epicId: null });
+    await api('POST', `/projects/${id}/items`, { title: 'Loose task', type: 'task', epicId: epic.id });
+    await page.reload();
+    await card('Loose task').waitFor({ timeout: 3000 });
+    assert.equal(await cardTitles(cell('New, Travel, Plan a trip')), 'Pack bags');
+    assert.equal(await cardTitles(cell('New, Travel, No story')), 'Loose task');
+    assert.equal(await cardTitles(cell('New, No epic, No story')), 'Loose bug');
+
+    await drag(page, card('Loose bug'), cell('New, Travel, Plan a trip').locator('ol'));
+    await cell('New, Travel, Plan a trip').locator('.card-item', { hasText: 'Loose bug' }).waitFor({ timeout: 3000 });
+    await card('Plan a trip').getByText('1 of 3 done').waitFor({ timeout: 3000 });
+    const bug = (await api('GET', `/projects/${id}/items`)).items.find((i) => i.title === 'Loose bug');
+    assert.deepEqual([bug.storyId, bug.epicId], [story.id, epic.id]);
+
+    const fold = page.locator('section.lane[aria-label="Lane Travel"] > header button');
+    await fold.click();
+    assert.equal(await cardTitles(page.locator('.kanban')), 'Empty idea');
+    await fold.click();
+    await card('Plan a trip').waitFor({ timeout: 3000 });
   });
 }

@@ -33,3 +33,6 @@ Stories-NotDraggable,BM-14,npm run build; Edge or Chrome,"A story stays in its c
 Stories-BoardFilters,BM-14,npm run build; Edge or Chrome,"Search, quick and saved filters, swimlanes and Clear done include stories; a sprint board shows a story when one of its tasks is in the sprint"
 Stories-PointsCountedOnce,BM-15,npm run build; Edge or Chrome,"Plan, Must share, sprint bar, burndown and epic totals count the tasks and not their story; a story without tasks still counts"
 Stories-NewItemIsTask,BM-15,npm run build; Edge or Chrome,"An item typed in the backlog is saved as a task unless another type is chosen"
+Stories-RowPerStory,BM-32,npm run build; Edge or Chrome,"Each story has a row with its tasks beside it; dragging a task to another row changes its story, and No story takes it out"
+Stories-RowsUpgradeOldBoards,BM-32,npm install,"Boards without rows switch to story rows; other boards, columns and filters are unchanged"
+Stories-EpicGroups,BM-33,npm run build; Edge or Chrome,"Epics group story rows and fold; loose tasks are in a No story row; dropping a task also gives it the epic of that row"

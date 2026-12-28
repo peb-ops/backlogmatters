@@ -191,6 +191,12 @@ export async function singleUser({ page, base, step, outDir }) {
   };
   await step('board: cards sit in their status columns and move by keyboard and mouse', async () => {
     await tab('Board');
+    // New boards have a row per story; these steps are about the plain columns.
+    await page.locator('.card-item').first().waitFor({ timeout: 3000 });
+    await page.getByRole('button', { name: 'Configure board' }).click();
+    await modal.getByLabel('Swimlanes').selectOption('none');
+    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
     await column('New').locator('.card-item').first().waitFor({ timeout: 3000 });
     assert(await column('Done').locator('.card-item', { hasText: 'Order emails' }).count(), 'done item not in Done');
     assert(await column('New').locator('.card-item', { hasText: 'Gift cards' }).count(), 'Gift cards not in New');
@@ -365,6 +371,7 @@ export async function singleUser({ page, base, step, outDir }) {
 
       // Turn the per-status columns into To do / In progress / Done, like the Scrum template.
       await page.getByRole('button', { name: 'Configure board' }).click();
+      await modal.getByLabel('Swimlanes').selectOption('none');
       const rowsIn = modal.locator('.config-column');
       await rowsIn.nth(0).getByLabel('Column name').fill('To do');
       await rowsIn.nth(1).getByLabel('Ready', { exact: true }).uncheck();
