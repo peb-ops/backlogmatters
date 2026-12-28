@@ -48,7 +48,6 @@ function MenuFact<T extends string>(props: {
 /** Every change is saved on its own: picked values at once, typed ones when their field is left. */
 export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item; onClose: () => void }) {
   const { board, canEdit } = ctx;
-  const [tab, setTab] = useState<'details' | 'activity'>('details');
   const saved: Fields = { ...item, labels: item.labelIds.map((id) => board.labels.find((l) => l.id === id)!.name) };
   // Changes that are not saved yet, shown on top of the saved item.
   const [draft, setDraft] = useState<Partial<Fields>>({});
@@ -104,11 +103,13 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
       }
     },
   });
+  const unsent = useRef(false);
   const close = async () => {
     if (canEdit) {
       // Escape and a click beside the dialog close it before the field is left.
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       for (const field of [...edited.current]) commit(field);
+      if (unsent.current && !confirm('Discard the comment you are writing?')) return;
       await queue.current;
       if (edited.current.size) return;
     }
@@ -300,60 +301,48 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
       </fieldset>
 
       <div className="work">
-        <nav className="tabs" role="tablist">
-          {(['details', 'activity'] as const).map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-              {t === 'details' ? 'Details' : 'Activity & comments'}
-            </button>
-          ))}
-        </nav>
-        {tab === 'activity' ? (
-          <Activity ctx={ctx} itemId={item.id} />
-        ) : (
+        <fieldset disabled={!canEdit}>
+          <Field label="Description">
+            <textarea
+              rows={3}
+              placeholder="Not set"
+              value={form.description}
+              onChange={(e) => type({ description: e.target.value })}
+              {...typing('description')}
+            />
+          </Field>
+          <Field label="Finished when (acceptance criteria)">
+            <textarea
+              rows={3}
+              placeholder="Not set"
+              value={form.acceptanceCriteria}
+              onChange={(e) => type({ acceptanceCriteria: e.target.value })}
+              {...typing('acceptanceCriteria')}
+            />
+          </Field>
+        </fieldset>
+        {issues.length > 0 && (
           <>
-            <fieldset disabled={!canEdit}>
-              <Field label="Description">
-                <textarea
-                  rows={3}
-                  placeholder="Not set"
-                  value={form.description}
-                  onChange={(e) => type({ description: e.target.value })}
-                  {...typing('description')}
-                />
-              </Field>
-              <Field label="Finished when (acceptance criteria)">
-                <textarea
-                  rows={3}
-                  placeholder="Not set"
-                  value={form.acceptanceCriteria}
-                  onChange={(e) => type({ acceptanceCriteria: e.target.value })}
-                  {...typing('acceptanceCriteria')}
-                />
-              </Field>
-            </fieldset>
-            {issues.length > 0 && (
-              <>
-                <h3>Needs attention</h3>
-                <ul className="issues">
-                  {issues.map((i) => (
-                    <li key={i.kind + i.detail}>{i.detail}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {blocking.length > 0 && <p className="muted">Blocks: {blocking.map((b) => ctx.itemKey(b)).join(', ')}</p>}
-            <p className="muted">
-              {size && form.effort !== size.points && `Imported estimate of ${form.effort} points, shown as ${size.name}. `}
-              {formScore != null
-                ? `Suggested score ${formScore}: benefit for the work involved. Higher is better.`
-                : form.moscow === 'wont'
-                  ? 'Won’t-haves are left out of the suggested order.'
-                  : 'Pick a priority and a size to get a suggested score.'}
-            </p>
-            <ScoringHelp />
+            <h3>Needs attention</h3>
+            <ul className="issues">
+              {issues.map((i) => (
+                <li key={i.kind + i.detail}>{i.detail}</li>
+              ))}
+            </ul>
           </>
         )}
+        {blocking.length > 0 && <p className="muted">Blocks: {blocking.map((b) => ctx.itemKey(b)).join(', ')}</p>}
+        <p className="muted">
+          {size && form.effort !== size.points && `Imported estimate of ${form.effort} points, shown as ${size.name}. `}
+          {formScore != null
+            ? `Suggested score ${formScore}: benefit for the work involved. Higher is better.`
+            : form.moscow === 'wont'
+              ? 'Won’t-haves are left out of the suggested order.'
+              : 'Pick a priority and a size to get a suggested score.'}
+        </p>
+        <ScoringHelp />
       </div>
+      <Activity ctx={ctx} item={item} unsent={unsent} />
     </Modal>
   );
 }

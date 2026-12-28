@@ -103,7 +103,7 @@ export async function accounts({ page, base, step }) {
     await page.locator('ol.rows .title').first().click();
     for (const field of ['Title', 'Status', 'Description', 'Priority']) assert(await modal.getByLabel(field).first().isDisabled(), `viewer can edit ${field}`);
     assert(!(await modal.getByRole('button', { name: 'More actions' }).count()), 'viewer sees More actions');
-    await modal.getByRole('tab', { name: 'Activity & comments' }).click();
+    await modal.getByRole('button', { name: /history$/i }).click();
     await modal.locator('.activity li', { hasText: 'created the item' }).waitFor({ timeout: 3000 });
     assert(!(await modal.getByLabel('Comment', { exact: true }).count()), 'viewer can comment');
     await page.keyboard.press('Escape');

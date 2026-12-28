@@ -19,3 +19,5 @@ Ticket-ShowsEveryFact,BM-7,npm run build; Edge or Chrome,"Every fact can be seen
 Ticket-MenusByKeyboard,BM-7,npm run build; Edge or Chrome,"Menus explain their options, work with arrow keys and Enter, and Escape leaves the ticket open"
 Ticket-DeleteAsksFirst,BM-7,npm run build; Edge or Chrome,"Delete is in the More menu; the item is only deleted after confirming"
 Ticket-FitsPhone,BM-7,npm run build; Edge or Chrome,"At 390 px wide the facts follow the title, and neither the ticket nor its menus run off the screen"
+Ticket-UnfoldsComments,BM-8,npm run build; Edge or Chrome,"Comments and history open between the description and the comment box, and follow changes made in the ticket"
+Ticket-AsksBeforeDiscardingComment,BM-8,npm run build; Edge or Chrome,"Closing with an unsent comment asks first; saying no keeps the ticket open with the text"

@@ -212,18 +212,17 @@ export async function singleUser({ page, base, step, outDir }) {
   await step('activity: the drag is listed, and leaving a field unchanged adds nothing', async () => {
     await tab('Board');
     await card('Dark mode').click();
-    await modal.getByRole('tab', { name: 'Activity & comments' }).click();
+    await modal.getByRole('button', { name: /history$/i }).click();
     const rows = modal.locator('.activity li');
     await rows.first().waitFor({ timeout: 3000 });
     const first = await rows.first().innerText();
     assert(/You changed status from “New” to “In progress”/.test(first), `activity: ${first}`);
     const count = await rows.count();
-    await modal.getByRole('tab', { name: 'Details' }).click();
     await modal.getByLabel('Title').focus();
     await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'hidden' });
     await card('Dark mode').click();
-    await modal.getByRole('tab', { name: 'Activity & comments' }).click();
+    await modal.getByRole('button', { name: /history$/i }).click();
     await rows.first().waitFor({ timeout: 3000 });
     assert((await rows.count()) === count, `an unchanged field added activity (${count} → ${await rows.count()})`);
     await page.keyboard.press('Escape');
@@ -231,7 +230,7 @@ export async function singleUser({ page, base, step, outDir }) {
 
   await step('comments: add, edit, shown as text, counted on the card', async () => {
     await card('Dark mode').click();
-    await modal.getByRole('tab', { name: 'Activity & comments' }).click();
+    await modal.getByRole('button', { name: /history$/i }).click();
     await modal.getByLabel('Comment', { exact: true }).fill('<b>x</b>\nsecond line');
     await page.keyboard.press('Control+Enter');
     const top = modal.locator('.activity li').first();
@@ -571,6 +570,8 @@ export async function singleUser({ page, base, step, outDir }) {
     assert((await box.inputValue()) === 'payment INTEGRATION', 'Back did not restore the search');
     await box.fill(key);
     await page.keyboard.press('Enter');
+    // The same item is already listed, so wait for the new search itself before typing the next one.
+    await page.locator(`input[type=search][value="${key}"]`).waitFor({ timeout: 3000 });
     await results.filter({ hasText: 'Payment provider integration' }).waitFor({ timeout: 3000 });
     await box.fill('no such words');
     await page.keyboard.press('Enter');

@@ -866,7 +866,7 @@ td.actions button {
   --side: 250px;
   max-width: 860px;
   display: grid;
-  grid-template: auto auto 1fr / minmax(0, 1fr) var(--side);
+  grid-template: auto auto auto 1fr auto / minmax(0, 1fr) var(--side);
   padding: 0;
   background: linear-gradient(to left, var(--bg) var(--side), var(--surface) var(--side));
 }
@@ -888,18 +888,52 @@ td.actions button {
 }
 
 .ticket-title,
-.work {
+.work,
+.talk {
   grid-column: 1;
   padding: 0 24px;
 }
 
-.work {
+.work,
+.talk {
   min-width: 0;
-  padding-bottom: 24px;
+  padding-bottom: 20px;
+}
+
+.talk {
+  grid-row: 4;
+}
+
+.say {
+  grid-area: 5 / 1 / auto / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 24px 8px 14px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+  background: var(--surface);
+}
+
+.ticket .say textarea {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  resize: none;
+  border-color: transparent;
+}
+
+.say .link {
+  padding: 0 6px;
+  min-height: 40px;
+  color: var(--accent);
+  white-space: nowrap;
 }
 
 .facts {
-  grid-area: 2 / 2 / span 2;
+  grid-area: 2 / 2 / span 3;
   padding: 4px 12px 20px;
 }
 
@@ -1074,6 +1108,16 @@ td.actions button {
     gap: 0 8px;
     margin: 8px 0;
     background: var(--bg);
+  }
+  .talk,
+  .say {
+    grid-area: auto;
+  }
+  .say {
+    flex-wrap: wrap;
+  }
+  .ticket .say textarea {
+    flex-basis: 100%;
   }
   /* As wide as the card, so a menu never runs off the screen. */
   .facts .menu {

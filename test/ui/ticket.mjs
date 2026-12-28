@@ -195,4 +195,44 @@ export async function ticket({ page, base, step }) {
       await page.setViewportSize({ width: 1400, height: 900 });
     }
   });
+
+  await step('comments and history unfold below the work', async () => {
+    await open('Talk');
+    const link = modal.getByRole('button', { name: /history$/i });
+    assert.equal(await link.innerText(), 'History');
+    await modal.getByLabel('Comment', { exact: true }).fill('First!');
+    await modal.getByRole('button', { name: 'Add comment' }).click();
+    const rows = modal.locator('.activity li');
+    await rows.filter({ hasText: 'First!' }).waitFor({ timeout: 3000 });
+    assert.equal(await link.innerText(), '1 comment and history');
+    assert.equal(await modal.getByLabel('Comment', { exact: true }).inputValue(), '');
+    const text = await modal.getByLabel('Description').boundingBox();
+    const list = await modal.locator('.activity').boundingBox();
+    const box = await modal.getByLabel('Comment', { exact: true }).boundingBox();
+    assert(text.y < list.y && list.y < box.y, 'not in the order description, comments, comment box');
+    await modal.getByLabel('Status').selectOption({ label: 'In progress' });
+    await rows.filter({ hasText: 'changed status' }).waitFor({ timeout: 3000 });
+    page.once('dialog', (d) => d.accept());
+    await rows.filter({ hasText: 'First!' }).getByRole('button', { name: 'Delete' }).click();
+    await rows.filter({ hasText: 'First!' }).waitFor({ state: 'detached', timeout: 3000 });
+    await link.click();
+    await modal.locator('.activity').waitFor({ state: 'detached', timeout: 3000 });
+    await closeTicket();
+  });
+
+  await step('a half-written comment is not thrown away without asking', async () => {
+    const item = await open('Unsent');
+    const box = modal.getByLabel('Comment', { exact: true });
+    await box.fill('Half a thou');
+    const questions = [];
+    const answer = (accept) => page.once('dialog', (d) => (questions.push(d.message()), accept ? d.accept() : d.dismiss()));
+    answer(false);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    assert.equal(await box.inputValue(), 'Half a thou');
+    answer(true);
+    await closeTicket();
+    assert.deepEqual(questions, Array(2).fill('Discard the comment you are writing?'));
+    assert.equal((await item()).commentCount, 0);
+  });
 }
