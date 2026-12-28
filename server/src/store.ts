@@ -39,7 +39,7 @@ const DONE_AT = `CASE WHEN (SELECT s.category FROM statuses s WHERE s.id = items
 const COMMENTS = `SELECT c.id, c.item_id AS itemId, c.user_id AS userId, u.display_name AS userName, c.body,
   c.created_at AS createdAt, c.edited_at AS editedAt FROM comments c LEFT JOIN users u ON u.id = c.user_id`;
 const RELEASE = `id, project_id AS projectId, name, start_date AS startDate, end_date AS endDate, capacity, status`;
-const ITEM = `id, project_id AS projectId, number, epic_id AS epicId, release_id AS releaseId, type, title,
+const ITEM = `id, project_id AS projectId, number, epic_id AS epicId, release_id AS releaseId, story_id AS storyId, type, title,
   description, acceptance_criteria AS acceptanceCriteria, status_id AS statusId,
   (SELECT s.category FROM statuses s WHERE s.id = items.status_id) AS category, moscow, urgency, due_date AS dueDate, effort, rank,
   assignee_id AS assigneeId, assignee_name AS assigneeName, created_at AS createdAt, updated_at AS updatedAt,
@@ -68,7 +68,7 @@ export type ReleaseInput = Partial<Omit<Release, 'id' | 'projectId'>>;
 export type ItemInput = Partial<
   Pick<
     Item,
-    'epicId' | 'releaseId' | 'type' | 'title' | 'description' | 'acceptanceCriteria' | 'statusId' | 'moscow' | 'urgency' | 'dueDate' | 'effort' | 'assigneeId' | 'assigneeName'
+    'epicId' | 'releaseId' | 'storyId' | 'type' | 'title' | 'description' | 'acceptanceCriteria' | 'statusId' | 'moscow' | 'urgency' | 'dueDate' | 'effort' | 'assigneeId' | 'assigneeName'
   >
 >;
 
@@ -373,8 +373,11 @@ export class Store {
     return this.insert('statuses', { ...data, projectId, position: n });
   }
 
-  updateStatus(id: number, patch: Partial<Pick<Status, 'name' | 'category'>>): void {
-    this.update('statuses', id, patch);
+  updateStatus(id: number, patch: Partial<Pick<Status, 'name' | 'category'>>, userId: number): void {
+    this.transaction(() => {
+      this.update('statuses', id, patch);
+      this.syncStories(this.getStatus(id)!.projectId, userId);
+    });
   }
 
   /** `ids` must be exactly the project's status ids; the route checks that. */
@@ -395,6 +398,7 @@ export class Store {
       if (moveTo != null)
         for (const { id: itemId } of this.db.prepare('SELECT id FROM items WHERE status_id = ?').all(id) as { id: number }[])
           this.updateItem(itemId, { statusId: moveTo }, userId);
+      this.syncStories(this.getStatus(id)!.projectId, userId);
       this.db.prepare('DELETE FROM board_column_statuses WHERE status_id = ?').run(id);
       this.db.prepare('DELETE FROM statuses WHERE id = ?').run(id);
       // Every saved column has a status, so the only empty ones are those this delete just emptied.
@@ -563,12 +567,13 @@ export class Store {
       const statusId = data.statusId ?? this.listStatuses(projectId).find((s) => s.category === 'todo')!.id;
       const id = this.insert('items', { ...data, statusId, projectId, number: n, rank: r, createdBy, createdAt: at, updatedAt: at });
       this.recordEvent(id, createdBy ?? null, at, 'created', null, this.statusValue(statusId));
+      if (data.storyId != null) this.syncStory(data.storyId, createdBy ?? null);
       return id;
     });
   }
 
   /** Writes only the fields that differ and records a history event for each tracked one. A no-op patch changes nothing. */
-  updateItem(id: number, patch: ItemInput, userId: number): void {
+  updateItem(id: number, patch: ItemInput, userId: number | null): void {
     this.transaction(() => {
       const old = this.getItem(id)!;
       const changed = (Object.keys(patch) as (keyof ItemInput)[]).filter((k) => patch[k] !== undefined && !same(patch[k], old[k]));
@@ -584,8 +589,33 @@ export class Store {
       if (changed.includes('moscow')) event('moscow', (i) => (i.moscow ? { text: MOSCOW_LABEL[i.moscow] } : null));
       if (changed.includes('effort')) event('size', (i) => (i.effort == null ? null : { text: sizeOf(i.effort)!.name, points: i.effort }));
       if (changed.includes('title')) event('title', (i) => ({ text: i.title }));
+      if (changed.includes('storyId')) event('story', (i) => (i.storyId == null ? null : { id: i.storyId, text: this.getItem(i.storyId)!.title }));
       this.update('items', id, { ...Object.fromEntries(changed.map((k) => [k, patch[k]])), updatedAt: at });
+      if (changed.includes('storyId') || changed.includes('statusId'))
+        for (const storyId of new Set([old.storyId, next.storyId])) if (storyId != null) this.syncStory(storyId, userId);
     });
+  }
+
+  hasTasks(storyId: number): boolean {
+    return !!this.db.prepare('SELECT 1 FROM items WHERE story_id = ?').get(storyId);
+  }
+
+  /** Gives a story with tasks the status category its tasks add up to. A story already in that category keeps its status. */
+  private syncStory(id: number, userId: number | null): void {
+    const categories = this.db
+      .prepare('SELECT DISTINCT s.category FROM items i JOIN statuses s ON s.id = i.status_id WHERE i.story_id = ?')
+      .pluck()
+      .all(id) as Status['category'][];
+    if (!categories.length) return;
+    const category = categories.length === 1 ? categories[0] : 'in_progress';
+    const story = this.getItem(id)!;
+    if (story.category === category) return;
+    this.updateItem(id, { statusId: this.listStatuses(story.projectId).find((s) => s.category === category)!.id }, userId);
+  }
+
+  private syncStories(projectId: number, userId: number): void {
+    const ids = this.db.prepare('SELECT DISTINCT story_id FROM items WHERE project_id = ? AND story_id IS NOT NULL').pluck().all(projectId) as number[];
+    for (const id of ids) this.syncStory(id, userId);
   }
 
   private statusValue(statusId: number): EventValue {
@@ -689,8 +719,15 @@ export class Store {
     ).map((e) => ({ ...e, oldValue: json(e.oldValue), newValue: json(e.newValue) }));
   }
 
-  deleteItem(id: number): void {
-    this.db.prepare('DELETE FROM items WHERE id = ?').run(id);
+  /** Deleting a story keeps its tasks. They leave it through the item path, so each gets a history event. */
+  deleteItem(id: number, userId: number): void {
+    this.transaction(() => {
+      const { storyId } = this.getItem(id)!;
+      for (const taskId of this.db.prepare('SELECT id FROM items WHERE story_id = ?').pluck().all(id) as number[])
+        this.updateItem(taskId, { storyId: null }, userId);
+      this.db.prepare('DELETE FROM items WHERE id = ?').run(id);
+      if (storyId != null) this.syncStory(storyId, userId);
+    });
   }
 
   /** Applies a new order. Ids not listed keep their relative order after the listed ones. */

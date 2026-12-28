@@ -11,7 +11,7 @@ const NOW = Date.parse('2026-10-05T00:00:00Z');
 function item(over: Partial<Item>): Item {
   return {
     id: 1, projectId: 1, number: 1, epicId: 1, releaseId: null, type: 'story', title: 'Item', description: '',
-    acceptanceCriteria: 'Given, when, then', statusId: 1, category: 'todo', moscow: 'should', urgency: 'wait', dueDate: null, effort: 2, rank: 0, assigneeId: null, assigneeName: null, labelIds: [], doneAt: null, commentCount: 0,
+    acceptanceCriteria: 'Given, when, then', statusId: 1, category: 'todo', moscow: 'should', urgency: 'wait', dueDate: null, effort: 2, rank: 0, storyId: null, assigneeId: null, assigneeName: null, labelIds: [], doneAt: null, commentCount: 0,
     createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z', ...over,
   };
 }

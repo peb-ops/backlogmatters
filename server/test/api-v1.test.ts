@@ -14,7 +14,7 @@ const FIELDS = {
   project: ['id', 'key', 'name', 'description', 'ownerId', 'ownerName', 'archived', 'createdAt', 'access', 'itemCount', 'openCount'],
   item: [
     'id', 'projectId', 'number', 'epicId', 'releaseId', 'type', 'title', 'description', 'acceptanceCriteria', 'statusId', 'category', 'moscow',
-    'urgency', 'dueDate', 'effort', 'rank', 'assigneeId', 'assigneeName', 'labelIds', 'doneAt', 'commentCount', 'createdAt', 'updatedAt',
+    'urgency', 'storyId', 'dueDate', 'effort', 'rank', 'assigneeId', 'assigneeName', 'labelIds', 'doneAt', 'commentCount', 'createdAt', 'updatedAt',
   ],
   epic: ['id', 'projectId', 'title', 'description', 'color', 'done'],
   release: ['id', 'projectId', 'name', 'startDate', 'endDate', 'capacity', 'status'],

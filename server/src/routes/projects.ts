@@ -1,7 +1,7 @@
 import type { Request, Router } from 'express';
 import { z } from 'zod';
 import { wouldCreateCycle } from '../../../shared/logic';
-import type { Access, Project, Status } from '../../../shared/types';
+import type { Access, Item, Project, Status } from '../../../shared/types';
 import { HttpError, requireAccounts, requireUser } from '../auth';
 import type { ItemInput, Store } from '../store';
 import { exportCsv, exportJson, importCsv, importJson } from '../transfer';
@@ -39,6 +39,7 @@ const itemFields = z.object({
   acceptanceCriteria: text,
   epicId: z.number().int().nullable(),
   releaseId: z.number().int().nullable(),
+  storyId: z.number().int().nullable(),
   moscow: z.enum(['must', 'should', 'could', 'wont']).nullable(),
   urgency: z.enum(['wait', 'soon', 'now']).nullable(),
   dueDate: date,
@@ -124,6 +125,19 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     if (data.statusId != null && store.getStatus(data.statusId)?.projectId !== p.id) throw new HttpError(400, 'Unknown status');
     if (data.epicId != null && store.getEpic(data.epicId)?.projectId !== p.id) throw new HttpError(400, 'That epic is not in this project');
     if (data.releaseId != null && store.getRelease(data.releaseId)?.projectId !== p.id) throw new HttpError(400, 'That release is not in this project');
+  }
+
+  /** `item` is the item as saved, if there is one. */
+  function checkStory(p: Project, data: Pick<ItemInput, 'storyId' | 'type' | 'statusId'>, item?: Item): void {
+    if (item && store.hasTasks(item.id)) {
+      if (data.type && data.type !== 'story') throw new HttpError(400, 'This story has tasks. Take them out before changing its type');
+      if (data.statusId != null && data.statusId !== item.statusId) throw new HttpError(400, 'The status of this story follows its tasks. Change the tasks instead');
+    }
+    const { type, storyId } = { type: 'story', storyId: null, ...item, ...data };
+    if (storyId == null) return;
+    if (type === 'story') throw new HttpError(400, 'A story cannot belong to another story');
+    const story = store.getItem(storyId);
+    if (story?.projectId !== p.id || story.type !== 'story' || story.id === item?.id) throw new HttpError(400, 'That story is not in this project');
   }
 
   // Accounts on: a user with access, by id. Accounts off: free text. Null clears both; absent leaves them alone.
@@ -236,7 +250,7 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     const { status, all } = projectStatus(req);
     const data = statusFields.partial().parse(req.body);
     checkStatuses(all.map((s) => (s.id === status.id ? { ...s, ...data } : s)));
-    store.updateStatus(status.id, data);
+    store.updateStatus(status.id, data, req.user!.id);
     res.json(store.getStatus(status.id));
   });
 
@@ -424,7 +438,9 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
   r.post('/projects/:id/items', (req, res) => {
     const p = project(req, param(req), 'editor');
     const data = itemFields.partial().required({ title: true }).parse(req.body);
+    if (data.storyId != null) data.type ??= 'task';
     checkLinks(p, data);
+    checkStory(p, data);
     const { labels } = z.object({ labels: labelList.optional() }).parse(req.body);
     const extra = assignee(p, req.body);
     const id = store.transaction(() => {
@@ -440,6 +456,7 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     const p = project(req, item?.projectId, 'editor');
     const patch = itemFields.partial().parse(req.body);
     checkLinks(p, patch);
+    checkStory(p, patch, item);
     const { labels } = z.object({ labels: labelList.optional() }).parse(req.body);
     const extra = assignee(p, req.body);
     store.transaction(() => {
@@ -496,7 +513,7 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
   r.delete('/items/:id', (req, res) => {
     const item = store.getItem(param(req));
     project(req, item?.projectId, 'editor');
-    store.deleteItem(item!.id);
+    store.deleteItem(item!.id, req.user!.id);
     res.status(204).end();
   });
 

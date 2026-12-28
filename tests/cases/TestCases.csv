@@ -21,3 +21,6 @@ Ticket-DeleteAsksFirst,BM-7,npm run build; Edge or Chrome,"Delete is in the More
 Ticket-FitsPhone,BM-7,npm run build; Edge or Chrome,"At 390 px wide the facts follow the title, and neither the ticket nor its menus run off the screen"
 Ticket-UnfoldsComments,BM-8,npm run build; Edge or Chrome,"Comments and history open between the description and the comment box, and follow changes made in the ticket"
 Ticket-AsksBeforeDiscardingComment,BM-8,npm run build; Edge or Chrome,"Closing with an unsent comment asks first; saying no keeps the ticket open with the text"
+Stories-StatusFollowsTasks,BM-12,npm install,"A story is in progress once a task has started, done when all are done, and reopens when one reopens"
+Stories-RefusesWrongLinks,BM-12,npm install,"Links to other projects or between stories are refused; a story with tasks keeps its type and status; deleting a story keeps its tasks"
+Stories-UpgradesOldDatabase,BM-12,npm install,"An old database upgrades with its items unchanged, and an export with story history imports again"

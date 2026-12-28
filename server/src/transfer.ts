@@ -397,7 +397,7 @@ const exportFile = z.object({
         itemId: z.number(),
         user: z.string().nullish(),
         at: z.string(),
-        field: z.enum(['created', 'status', 'assignee', 'release', 'moscow', 'size', 'title']),
+        field: z.enum(['created', 'status', 'assignee', 'release', 'moscow', 'size', 'title', 'story']),
         oldValue: eventValue,
         newValue: eventValue,
       }),

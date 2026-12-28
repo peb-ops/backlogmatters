@@ -12,6 +12,7 @@ const FIELD: Record<ItemEvent['field'], string> = {
   moscow: 'MoSCoW',
   size: 'size',
   title: 'title',
+  story: 'story',
 };
 
 export function describeEvent(e: ItemEvent): string {

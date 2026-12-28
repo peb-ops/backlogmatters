@@ -204,6 +204,11 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX comments_item ON comments(item_id);
   `,
+  // The story a task or bug belongs to.
+  `
+  ALTER TABLE items ADD COLUMN story_id INTEGER REFERENCES items(id) ON DELETE SET NULL;
+  CREATE INDEX items_story ON items(story_id);
+  `,
 ];
 
 /** Brings the database up to `target` migrations. Tests pass a lower target to build an old database. */

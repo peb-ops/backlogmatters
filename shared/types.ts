@@ -93,6 +93,8 @@ export interface Item {
   number: number;
   epicId: number | null;
   releaseId: number | null;
+  /** The story this task or bug belongs to; always null for a story. A story with tasks takes its status from them. */
+  storyId: number | null;
   type: ItemType;
   title: string;
   description: string;
@@ -120,7 +122,7 @@ export interface Item {
   updatedAt: string;
 }
 
-export type EventField = 'created' | 'status' | 'assignee' | 'release' | 'moscow' | 'size' | 'title';
+export type EventField = 'created' | 'status' | 'assignee' | 'release' | 'moscow' | 'size' | 'title' | 'story';
 
 /** A value as it was when recorded, so it still reads right after the status or release is renamed or deleted. */
 export interface EventValue {
