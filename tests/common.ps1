@@ -15,7 +15,13 @@ function Wait-App {
   throw "The app did not answer at $base"
 }
 
-function Get-Status([string]$url) {
-  try { return [int](Invoke-WebRequest $url -UseBasicParsing).StatusCode }
+function Get-Status([string]$url, $with = @{}) {
+  try { return [int](Invoke-WebRequest $url -Headers $with -UseBasicParsing).StatusCode }
   catch { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode }; throw }
+}
+
+# What the server says when it refuses a request. Without a reply the connection error is thrown, so it ends up in the output of the case.
+function Get-Refusal([scriptblock]$request) {
+  try { & $request | Out-Null } catch { if ($_.ErrorDetails) { return $_.ErrorDetails.Message }; throw }
+  throw 'The request was not refused'
 }

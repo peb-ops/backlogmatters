@@ -22,8 +22,7 @@ try {
 
   $large = Join-Path $folder 'large.bin'
   [IO.File]::WriteAllBytes($large, (New-Object byte[] (10MB + 1)))
-  $message = ''
-  try { Invoke-RestMethod "${files}?name=large.bin" @upload -InFile $large | Out-Null } catch { $message = $_.ErrorDetails.Message }
+  $message = Get-Refusal { Invoke-RestMethod "${files}?name=large.bin" @upload -InFile $large }
   Assert ($message -match 'The limit is 10 MB') 'a larger file is refused with a clear message'
 
   Invoke-RestMethod "$files/$($made.id)" -Method Delete -Headers $headers | Out-Null

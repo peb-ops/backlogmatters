@@ -3,10 +3,7 @@ function New-Token($session) {
   $body = @{ name = 'Script'; readOnly = $false; expiresInDays = $null } | ConvertTo-Json
   (Invoke-RestMethod "$base/api/auth/tokens" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -WebSession $session).token
 }
-function Get-TokenStatus([string]$token) {
-  try { [int](Invoke-WebRequest "$base/api/v1/projects" -Headers @{ Authorization = "Bearer $token" } -UseBasicParsing).StatusCode }
-  catch { [int]$_.Exception.Response.StatusCode }
-}
+function Get-TokenStatus([string]$token) { Get-Status "$base/api/v1/projects" @{ Authorization = "Bearer $token" } }
 try {
   Start-App 4825 -Accounts
   $json = @{ Method = 'Post'; Headers = $headers; ContentType = 'application/json' }

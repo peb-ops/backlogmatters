@@ -64,3 +64,4 @@ Tokens-StopAfterPasswordChange,BM-45,npm install,"After you change your own pass
 ApiV1-RoutesAreDocumented,BM-22,npm install,"docs/openapi.json describes exactly the routes and response fields that /api/v1 serves"
 ApiV1-GuideExamplesRun,BM-23,npm run build,"Every PowerShell example in docs/api-guide.md runs as written, with sign-in off and with an access token"
 Attachments-UploadAndDownload,BM-29,npm run build,"A file on an item downloads unchanged and only as a download. A file over 10 MB is refused with a clear message, and a deleted file is gone"
+Checks-ShowConnectionErrors,BM-46,npm run build,"A refused request gives the server's message. A request that gets no reply gives the connection error instead of hiding it"
