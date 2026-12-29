@@ -15,7 +15,9 @@ if (!fs.existsSync('dist/server.cjs')) {
 }
 
 const [onlySuite, onlyStep] = process.argv.slice(2);
-const outDir = path.resolve('test-results', onlyStep ? `ui-${onlyStep.replace(/\W+/g, '_')}` : 'ui');
+// A run of one suite or step has its own folder, so it can run next to a full one.
+const only = onlyStep ?? onlySuite;
+const outDir = path.resolve('test-results', only ? `ui-${only.replace(/\W+/g, '_')}` : 'ui');
 fs.rmSync(outDir, { recursive: true, force: true });
 const browser = await chromium.launch({ executablePath: findBrowser(), headless: !process.env.BM_HEADED });
 const results = [];

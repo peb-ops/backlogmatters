@@ -84,6 +84,7 @@ Requires Node 22 or newer on 64-bit Windows.
 npm install
 npm run dev        # API on :4780, web client with hot reload on http://localhost:5173
 npm test           # server logic and API tests
+CI/Test-All.ps1    # PowerShell: every check, including the browser steps and tests/cases (needs Docker running)
 npm run test:ui    # builds, then clicks through every screen in Edge or Chrome (set BM_BROWSER to use another browser)
 npm run typecheck
 ```
