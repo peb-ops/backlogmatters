@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import spec from '../../docs/openapi.json';
 import { createApp } from '../src/app';
 import { hashPassword } from '../src/auth';
 import { openDb } from '../src/db';
@@ -27,6 +28,8 @@ const FIELDS = {
 };
 function contract(kind: keyof typeof FIELDS, value: any): void {
   expect(Object.keys(value ?? {}), kind).toEqual(expect.arrayContaining(FIELDS[kind]));
+  const documented = spec.components.schemas[`${kind[0].toUpperCase()}${kind.slice(1)}` as Capitalize<typeof kind>].properties;
+  expect(Object.keys(documented).sort(), `${kind} in docs/openapi.json`).toEqual(Object.keys(value ?? {}).sort());
 }
 
 const servers: Server[] = [];

@@ -111,6 +111,8 @@ and caches it in `.cache/`.
 Scripts and other programs can use `http://localhost:4780/api/v1`: projects, items, comments, epics, releases, statuses, labels and
 dependencies. Fields in v1 responses are not renamed or removed. Other paths under `/api` belong to the app itself and can change.
 
+`docs/openapi.json` describes every request and response. Tools such as Postman can open it.
+
 - Requests that change something need the header `X-Requested-With: bm`.
 - With sign-in on, create an access token on your account page (click your name) and send it as `Authorization: Bearer <token>`.
   It has the same project permissions as you, or only reads if you made it read-only. Changing your password stops all your tokens.
@@ -170,6 +172,7 @@ Anyone who can read that file can use the token, so keep it out of shared folder
 | `server/src/routes/` | HTTP API |
 | `server/src/mcp.ts` | MCP server for AI assistants; uses the HTTP API |
 | `client/src/` | React web client |
+| `docs/openapi.json` | Description of the public API; a test fails when a route is missing from it |
 | `packaging/` | Launchers and the end-user README copied into the zip |
 
 ## Configuration
