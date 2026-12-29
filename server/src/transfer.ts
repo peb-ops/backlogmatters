@@ -61,7 +61,7 @@ export function exportCsv(board: Board): string {
   const status = statusNames(board);
   const key = new Map(board.items.map((i) => [i.id, `${board.project.key}-${i.number}`]));
   const label = new Map(board.labels.map((l) => [l.id, l.name]));
-  const header = ['Key', 'Type', 'Title', 'Description', 'Acceptance Criteria', 'Status', 'Epic', 'Release', 'MoSCoW', 'Urgency', 'Due Date', 'Size', 'Effort', 'Blocked By', 'Assignee', 'Labels'];
+  const header = ['Key', 'Type', 'Title', 'Description', 'Acceptance Criteria', 'Status', 'Epic', 'Story', 'Release', 'MoSCoW', 'Urgency', 'Due Date', 'Size', 'Effort', 'Blocked By', 'Assignee', 'Labels'];
   const rows = board.items.map((i) => [
     key.get(i.id)!,
     i.type,
@@ -70,6 +70,7 @@ export function exportCsv(board: Board): string {
     i.acceptanceCriteria,
     status.get(i.statusId) ?? '',
     i.epicId == null ? '' : epic.get(i.epicId) ?? '',
+    i.storyId == null ? '' : key.get(i.storyId) ?? '',
     i.releaseId == null ? '' : release.get(i.releaseId) ?? '',
     i.moscow && MOSCOW_LABEL[i.moscow],
     i.urgency && URGENCY_LABEL[i.urgency],
@@ -133,6 +134,7 @@ const COLUMNS: Record<string, string[]> = {
   acceptanceCriteria: ['acceptance criteria', 'acceptance_criteria'],
   status: ['status', 'list name', 'list'],
   epic: ['epic', 'epic name', 'epic link', 'parent summary'],
+  story: ['story'],
   release: ['release', 'sprint', 'fix version', 'fix version/s', 'fix versions', 'iteration'],
   moscow: ['moscow', 'priority', 'value', 'business value'],
   urgency: ['urgency', 'time criticality'],
@@ -320,6 +322,7 @@ export function importCsv(store: Store, projectId: number, userId: number, conte
     const imp = new Importer(store, projectId, userId, accounts);
     const idByKey = new Map<string, number>();
     const blockedBy: [number, string][] = [];
+    const inStory: [number, string][] = [];
     for (const row of rows) {
       const get = (field: string) => (index[field] < 0 ? '' : unguard((row[index[field]] ?? '').trim()));
       const title = get('title');
@@ -335,7 +338,7 @@ export function importCsv(store: Store, projectId: number, userId: number, conte
       const id = imp.item({
         ...imp.assignee(get('assignee')),
         title,
-        type: toType(get('type')),
+        type: toType(get('type') || (get('story') && 'task')),
         statusId: imp.status(get('status')),
         description: get('description'),
         acceptanceCriteria: get('acceptanceCriteria'),
@@ -348,9 +351,11 @@ export function importCsv(store: Store, projectId: number, userId: number, conte
       }, labels);
       if (get('key')) idByKey.set(get('key').toLowerCase(), id);
       if (get('blockedBy')) blockedBy.push([id, get('blockedBy')]);
+      if (get('story')) inStory.push([id, get('story').toLowerCase()]);
     }
     for (const [id, keys] of blockedBy)
       for (const key of keys.split(/[\s,;]+/).filter(Boolean)) imp.dependency(idByKey.get(key.toLowerCase()), id);
+    store.linkStories(projectId, inStory.flatMap(([taskId, key]) => (idByKey.has(key) ? { taskId, storyId: idByKey.get(key)! } : [])), userId);
     return imp.result;
   });
 }
@@ -426,6 +431,7 @@ const exportFile = z.object({
         description: z.string().optional(),
         acceptanceCriteria: z.string().optional(),
         epicId: z.number().nullish(),
+        storyId: z.number().nullish(),
         releaseId: z.number().nullish(),
         moscow: z.string().nullish(),
         // Exports made before MoSCoW carried a numeric value and urgency.
@@ -507,6 +513,12 @@ export function importJson(store: Store, projectId: number, userId: number, cont
     for (const d of file.dependencies) imp.dependency(itemIds.get(d.blockerId), itemIds.get(d.blockedId));
     importBoards(store, projectId, file);
     importHistory(store, imp, userId, file, itemIds, statusIds, releaseIds);
+    // After the history, which would otherwise replace the event of a story whose status has to change.
+    const links = file.items.flatMap((i) => {
+      const [taskId, storyId] = [itemIds.get(i.id), i.storyId == null ? undefined : itemIds.get(i.storyId)];
+      return taskId == null || storyId == null ? [] : { taskId, storyId };
+    });
+    store.linkStories(projectId, links, userId);
     return imp.result;
   });
 }
@@ -562,7 +574,7 @@ function importHistory(
   const remap = (field: EventField, v: EventValue | null): EventValue | null => {
     if (!v) return v;
     const { id, ...rest } = v;
-    const mapped = id == null ? undefined : field === 'status' || field === 'created' ? statusIds.get(id) : field === 'release' ? releaseIds.get(id) ?? undefined : field === 'assignee' ? imp.assignee(v.text).assigneeId ?? undefined : undefined;
+    const mapped = id == null ? undefined : field === 'status' || field === 'created' ? statusIds.get(id) : field === 'release' ? releaseIds.get(id) ?? undefined : field === 'story' ? itemIds.get(id) : field === 'assignee' ? imp.assignee(v.text).assigneeId ?? undefined : undefined;
     return mapped == null ? rest : { id: mapped, ...rest };
   };
   for (const [oldId, newId] of itemIds) {

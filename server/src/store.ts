@@ -612,6 +612,16 @@ export class Store {
     this.updateItem(id, { statusId: this.listStatuses(story.projectId).find((s) => s.category === category)!.id }, userId);
   }
 
+  /** Puts imported tasks in their stories, skipping links that do not go from a task or bug to a story. Imported history already covers these links, so no events. */
+  linkStories(projectId: number, links: { taskId: number; storyId: number }[], userId: number): void {
+    const link = this.db.prepare(
+      `UPDATE items SET story_id = @storyId WHERE id = @taskId AND type <> 'story'
+       AND EXISTS (SELECT 1 FROM items WHERE id = @storyId AND type = 'story')`,
+    );
+    for (const l of links) link.run(l);
+    this.syncStories(projectId, userId);
+  }
+
   private syncStories(projectId: number, userId: number): void {
     const ids = this.db.prepare('SELECT DISTINCT story_id FROM items WHERE project_id = ? AND story_id IS NOT NULL').pluck().all(projectId) as number[];
     for (const id of ids) this.syncStory(id, userId);

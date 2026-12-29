@@ -12,7 +12,7 @@ Local-first backlog management for small teams: plan the work in a ranked backlo
 - **Boards:** see below.
 - **Search:** find items in all your projects by word, item key, label, status or assignee.
 - **Import / export:** CSV (including Jira and Trello column names, assignee and labels) and a full-fidelity JSON file with
-  statuses, boards, labels, comments and history.
+  statuses, boards, labels, comments and history. Both keep tasks in their stories; in CSV, the `Story` column holds the story's key.
 - **Backup:** download the whole database as one file, from the Projects page (or the administration page when accounts are on).
 - **Accounts (optional, off by default):** administrator, manager and viewer roles, per-project sharing, and an administration page.
 
@@ -119,7 +119,8 @@ Invoke-RestMethod "$api/items/$($item.id)"
 ## AI assistants (MCP)
 
 `dist/mcp.cjs` is an MCP server that lets an AI assistant plan and track work in all your projects: read boards and items, search,
-create projects, epics, sprints and items, move and rank items, run sprints, and comment. It cannot delete anything.
+create projects, epics, sprints and items, put tasks in stories and see their progress, move and rank items, run sprints, and comment.
+It cannot delete anything.
 
 Set it up once per PC. Run `npm install` and `npm run build` in this folder, then add this to the assistant's MCP settings, with the
 real path:

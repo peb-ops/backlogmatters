@@ -53,7 +53,9 @@ async function allItems(projectId: number): Promise<Item[]> {
   }
 }
 
-type Named = Item & { key: string; statusName: string; labels: string[] };
+const progress = (tasks: Item[]) => ({ done: tasks.filter((t) => t.category === 'done').length, total: tasks.length });
+
+type Named = Item & { key: string; statusName: string; labels: string[]; story: string | null };
 const brief = (i: Named) => ({
   key: i.key,
   title: i.title,
@@ -66,8 +68,16 @@ const brief = (i: Named) => ({
   assignee: i.assigneeName,
   labels: i.labels,
   epicId: i.epicId,
+  story: i.story,
   sprintId: i.releaseId,
 });
+
+/** Items found by search have only the id of their story, so its number is looked up. */
+async function briefFound(found: SearchResult[]) {
+  const ids = [...new Set(found.flatMap((i) => i.storyId ?? []))];
+  const number = new Map(await Promise.all(ids.map(async (id) => [id, (await call<Item>('GET', `/items/${id}`)).number] as const)));
+  return found.map((i) => brief({ ...i, story: i.storyId == null ? null : `${i.key.split('-')[0]}-${number.get(i.storyId)}` }));
+}
 
 const projectKey = z.string().describe('Project key, for example WEB');
 const itemKey = z.string().describe('Item key, for example WEB-12');
@@ -84,12 +94,13 @@ const itemFields = {
   assignee: z.string().nullable().optional().describe("The person's name; null unassigns"),
   labels: z.array(z.string()).optional().describe('Replaces all labels of the item. New names become new labels.'),
   epicId: z.number().int().nullable().optional(),
+  story: z.string().nullable().optional().describe('Key of the story this task or bug belongs to, for example WEB-12; null takes it out'),
   sprintId: z.number().int().nullable().optional().describe('null puts the item back in the backlog'),
 };
 type ItemFields = z.infer<z.ZodObject<typeof itemFields>> & { title?: string };
 
 /** Translates the tools' field names to the API's. */
-async function itemBody(projectId: number, { status, priority, size, assignee, sprintId, ...same }: ItemFields) {
+async function itemBody(projectId: number, { status, priority, size, assignee, story, sprintId, ...same }: ItemFields) {
   let statusId: number | undefined;
   if (status !== undefined) {
     const statuses = await call<Status[]>('GET', `/projects/${projectId}/statuses`);
@@ -97,7 +108,8 @@ async function itemBody(projectId: number, { status, priority, size, assignee, s
     if (statusId === undefined) throw new Error(`There is no status "${status}". Statuses: ${statuses.map((s) => s.name).join(', ')}`);
   }
   const effort = size && SIZES.find((s) => s.name === size)!.points;
-  return { ...same, statusId, moscow: priority, effort, assigneeName: assignee, releaseId: sprintId };
+  const storyId = story ? (await findItem(story)).id : (story as null | undefined);
+  return { ...same, storyId, statusId, moscow: priority, effort, assigneeName: assignee, releaseId: sprintId };
 }
 
 const READ = { readOnlyHint: true };
@@ -110,7 +122,7 @@ function createServer(): McpServer {
       instructions:
         'BacklogMatters tracks projects, epics, sprints and items (stories, tasks, bugs). Start with list_projects, then get_project for its ' +
         'status names and its epic and sprint ids. Items are listed in priority order, so the first open item is the next one to work on. ' +
-        'Move an item by changing its status with update_item.',
+        'Move an item by changing its status with update_item. A task or bug can belong to a story; a story with tasks gets its status from them.',
     },
   );
 
@@ -157,7 +169,7 @@ function createServer(): McpServer {
 
   tool(
     'get_board',
-    'Get the items of a project grouped by status, each group in priority order. Done items are only counted unless includeDone is set.',
+    'Get the items of a project grouped by status, each group in priority order. A story shows the progress of all its tasks. Done items are only counted unless includeDone is set.',
     READ,
     { project: projectKey, sprintId: z.number().int().optional().describe('Only items in this sprint'), includeDone: z.boolean().optional() },
     async (a) => {
@@ -168,6 +180,7 @@ function createServer(): McpServer {
         allItems(p.id),
       ]);
       const labelName = new Map(labels.map((l) => [l.id, l.name]));
+      const keyOf = new Map(all.map((i) => [i.id, `${p.key}-${i.number}`]));
       const items = all.filter((i) => a.sprintId === undefined || i.releaseId === a.sprintId);
       return statuses.map((s) => {
         const own = items.filter((i) => i.statusId === s.id);
@@ -176,7 +189,16 @@ function createServer(): McpServer {
           status: s.name,
           count: own.length,
           ...(listed && {
-            items: own.map((i) => brief({ ...i, key: `${p.key}-${i.number}`, statusName: s.name, labels: i.labelIds.map((id) => labelName.get(id) ?? '') })),
+            items: own.map((i) => ({
+              ...brief({
+                ...i,
+                key: keyOf.get(i.id)!,
+                statusName: s.name,
+                labels: i.labelIds.map((id) => labelName.get(id) ?? ''),
+                story: i.storyId == null ? null : keyOf.get(i.storyId) ?? null,
+              }),
+              ...(i.type === 'story' && { progress: progress(all.filter((t) => t.storyId === i.id)) }),
+            })),
           }),
         };
       });
@@ -199,20 +221,23 @@ function createServer(): McpServer {
       const query = new URLSearchParams();
       for (const [name, value] of Object.entries({ q: words, ...rest })) if (value !== undefined) query.set(name, String(value));
       const page = await call<SearchPage>('GET', `/search?${query}`);
-      return { total: page.total, items: page.items.map(brief) };
+      return { total: page.total, items: await briefFound(page.items) };
     },
   );
 
-  tool('get_item', 'Get one item with its full text, comments and the open items that block it.', READ, { item: itemKey }, async (a) => {
+  tool('get_item', 'Get one item with its full text, comments and the open items that block it. A story also has its tasks and progress.', READ, { item: itemKey }, async (a) => {
     const item = await findItem(a.item);
-    const [comments, dependencies] = await Promise.all([
+    const [[shown], comments, dependencies, tasks] = await Promise.all([
+      briefFound([item]),
       call<Comment[]>('GET', `/projects/${item.projectId}/items/${item.id}/comments`),
       call<Dependency[]>('GET', `/projects/${item.projectId}/dependencies`),
+      item.type === 'story' ? allItems(item.projectId).then((all) => all.filter((t) => t.storyId === item.id)) : null,
     ]);
     const blockers = await Promise.all(dependencies.filter((d) => d.blockedId === item.id).map((d) => call<Item>('GET', `/items/${d.blockerId}`)));
     const prefix = item.key.split('-')[0];
     return {
-      ...brief(item),
+      ...shown,
+      ...(tasks && { progress: progress(tasks), tasks: tasks.map((t) => ({ key: `${prefix}-${t.number}`, title: t.title, done: t.category === 'done' })) }),
       description: item.description,
       acceptanceCriteria: item.acceptanceCriteria,
       blockedBy: blockers.filter((b) => b.category !== 'done').map((b) => ({ key: `${prefix}-${b.number}`, title: b.title })),
@@ -252,13 +277,13 @@ function createServer(): McpServer {
   tool('create_item', 'Create an item at the bottom of the backlog.', ADD, { project: projectKey, title: z.string(), ...itemFields }, async ({ project, ...fields }) => {
     const p = await findProject(project);
     const made = await call<Item>('POST', `/projects/${p.id}/items`, await itemBody(p.id, fields));
-    return brief(await findItem(`${p.key}-${made.number}`));
+    return (await briefFound([await findItem(`${p.key}-${made.number}`)]))[0];
   });
 
   tool('update_item', 'Edit, move, assign or plan an item. Only the given fields change; null clears one.', {}, { item: itemKey, title: z.string().optional(), ...itemFields }, async ({ item, ...fields }) => {
     const { id, key, projectId } = await findItem(item);
     await call('PATCH', `/items/${id}`, await itemBody(projectId, fields));
-    return brief(await findItem(key));
+    return (await briefFound([await findItem(key)]))[0];
   });
 
   tool(

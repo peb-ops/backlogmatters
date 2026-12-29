@@ -43,3 +43,6 @@ Board-AddStory,BM-38,npm run build; Edge or Chrome,"Add a story asks for a title
 Board-FoldsFinishedWork,BM-39,npm run build; Edge or Chrome,"Finished epics, stories and tasks start folded, a folded story shows a block per task, choices survive a reload, and a search opens what it finds"
 Board-HoldToOpen,BM-39,npm run build; Edge or Chrome,"Holding a dragged task over a folded epic or story opens it; letting go on a folded one changes nothing"
 Board-LongTitlesWrap,BM-38,npm run build; Edge or Chrome,"Long epic, story and task titles wrap and never cover the text or ring beside them, on desktop and phone"
+Transfer-KeepsStories,BM-16,npm run build,"A project exported to CSV or JSON and imported into a new project has the same tasks in the same stories"
+Transfer-OlderFilesImport,BM-16,npm install,"Export files from before tasks could belong to a story still import"
+Mcp-TaskInStory,BM-16,npm run build,"An assistant creates a task inside a story and sees the progress of the story"

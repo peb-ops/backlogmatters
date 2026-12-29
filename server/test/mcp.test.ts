@@ -91,6 +91,33 @@ describe('MCP server', () => {
     expect((await ok('get_item', { item: 'WEB-2' })).blockedBy).toEqual([{ key: 'WEB-3', title: 'Mail' }]);
   });
 
+  it('puts tasks in a story and shows its progress', async () => {
+    await ok('create_project', { name: 'Stories', key: 'STO' });
+    const sprint = await ok('create_sprint', { project: 'STO', name: 'Sprint 1' });
+    await ok('create_item', { project: 'STO', title: 'Shop', type: 'story', sprintId: sprint.id });
+    expect(await ok('create_item', { project: 'STO', title: 'Pay', story: 'sto-1' })).toMatchObject({ key: 'STO-2', type: 'task', story: 'STO-1' });
+    await ok('create_item', { project: 'STO', title: 'Mail', type: 'task' });
+    expect((await ok('update_item', { item: 'STO-3', story: 'STO-1' })).story).toBe('STO-1');
+    expect((await ok('update_item', { item: 'STO-2', status: 'Done' })).story).toBe('STO-1');
+
+    const story = await ok('get_item', { item: 'STO-1' });
+    expect(story).toMatchObject({ status: 'In progress', story: null, progress: { done: 1, total: 2 } });
+    expect(story.tasks).toEqual([{ key: 'STO-2', title: 'Pay', done: true }, { key: 'STO-3', title: 'Mail', done: false }]);
+    expect(await ok('get_item', { item: 'STO-3' })).not.toHaveProperty('tasks');
+    // The tasks are not in the sprint, and still count.
+    const board = await ok('get_board', { project: 'STO', sprintId: sprint.id });
+    expect(board.flatMap((s: any) => s.items ?? [])).toMatchObject([{ key: 'STO-1', progress: { done: 1, total: 2 } }]);
+    expect((await ok('search_items', { words: 'mail STO' })).items).toMatchObject([{ key: 'STO-3', story: 'STO-1' }]);
+
+    expect((await ok('update_item', { item: 'STO-3', story: null })).story).toBe(null);
+    expect((await ok('get_item', { item: 'STO-1' })).progress).toEqual({ done: 1, total: 1 });
+    for (const [wrong, message] of [['STO-2', 'not in this project'], ['WEB-1', 'not in this project'], ['STO-99', 'no item STO-99']]) {
+      const res = await raw('update_item', { item: 'STO-3', story: wrong });
+      expect(res.failed, wrong).toBe(true);
+      expect(res.text).toContain(message);
+    }
+  });
+
   it('reads boards longer than one page', async () => {
     await ok('create_project', { name: 'Long', key: 'LONG' });
     const p = (await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/projects`)).json()).find((x: any) => x.key === 'LONG');

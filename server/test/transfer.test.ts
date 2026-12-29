@@ -112,6 +112,95 @@ describe('JSON export version 2', () => {
   });
 });
 
+describe('tasks in stories', () => {
+  /** A task ranked before its story, a story in a status of its own, and a task that changed story. */
+  function sample() {
+    const s = setup();
+    const src = s.project('SRC');
+    const [, , doing, done] = s.store.listStatuses(src.id);
+    const testing = s.store.createStatus(src.id, { name: 'Testing', category: 'in_progress' });
+    const add = (title: string, type: 'story' | 'task' | 'bug', more = {}) => s.store.createItem(src.id, { title, type, ...more }, s.mia.id);
+    const pay = add('Pay', 'task', { statusId: done.id });
+    const old = add('Old story', 'story');
+    const shop = add('Shop', 'story');
+    add('Crash', 'bug', { storyId: shop, statusId: doing.id });
+    s.store.updateItem(pay, { storyId: old }, s.mia.id);
+    s.store.updateItem(pay, { storyId: shop }, s.mia.id);
+    s.store.updateItem(shop, { statusId: testing }, s.mia.id);
+    return { ...s, src };
+  }
+  const view = (store: Store, projectId: number) => {
+    const items = store.listItems(projectId);
+    const status = new Map(store.listStatuses(projectId).map((s) => [s.id, s.name]));
+    return items.map((i) => [i.title, i.type, status.get(i.statusId), items.find((x) => x.id === i.storyId)?.title ?? null]);
+  };
+  const expected = [
+    ['Pay', 'task', 'Done', 'Shop'],
+    ['Old story', 'story', 'Done', null],
+    ['Shop', 'story', 'Testing', null],
+    ['Crash', 'bug', 'In progress', 'Shop'],
+  ];
+
+  it('keeps stories, their status and history through JSON', () => {
+    const { store, mia, project, src } = sample();
+    expect(view(store, src.id)).toEqual(expected);
+    const dst = project('DST');
+    importJson(store, dst.id, mia.id, JSON.stringify(exportJson(store, store.board(src))));
+    expect(view(store, dst.id)).toEqual(expected);
+
+    const id = (projectId: number, title: string) => store.listItems(projectId).find((i) => i.title === title)!.id;
+    const story = store.listEvents(id(dst.id, 'Pay')).filter((e) => e.field === 'story');
+    expect(story.map((e) => e.newValue)).toEqual([
+      { id: id(dst.id, 'Shop'), text: 'Shop' },
+      { id: id(dst.id, 'Old story'), text: 'Old story' },
+    ]);
+    for (const title of ['Pay', 'Shop']) expect(store.listEvents(id(dst.id, title))).toHaveLength(store.listEvents(id(src.id, title)).length);
+  });
+
+  it('keeps stories through CSV', () => {
+    const { store, mia, project, src } = sample();
+    const dst = project('DST');
+    store.createStatus(dst.id, { name: 'Testing', category: 'in_progress' });
+    importCsv(store, dst.id, mia.id, exportCsv(store.board(src)));
+    expect(view(store, dst.id)).toEqual(expected);
+  });
+
+  it('imports items with a wrong link without the link', () => {
+    const { store, mia, project } = setup();
+    const csv = project('CSV');
+    importCsv(store, csv.id, mia.id, [
+      'Key,Type,Title,Status,Story',
+      'A-1,,No type,Done,a-2',
+      'A-2,story,Shop,New,',
+      'A-3,task,Missing,New,A-9',
+      'A-4,task,In a task,New,A-3',
+      'A-5,story,Nested,New,A-2',
+      'A-6,task,In itself,New,A-6',
+    ].join('\n'));
+    expect(view(store, csv.id)).toEqual([
+      ['No type', 'task', 'Done', 'Shop'],
+      ['Shop', 'story', 'Done', null],
+      ['Missing', 'task', 'New', null],
+      ['In a task', 'task', 'New', null],
+      ['Nested', 'story', 'New', null],
+      ['In itself', 'task', 'New', null],
+    ]);
+
+    const json = project('JSON');
+    const items = [{ id: 1, title: 'Shop', type: 'story', storyId: 1 }, { id: 2, title: 'Missing', type: 'task', storyId: 9 }, { id: 3, title: 'In a task', type: 'task', storyId: 2 }];
+    importJson(store, json.id, mia.id, JSON.stringify({ format: 'backlogmatters', version: 2, items }));
+    expect(view(store, json.id).map((i) => i[3])).toEqual([null, null, null]);
+  });
+
+  it('still imports files from before stories had tasks', () => {
+    const { store, mia, project } = setup();
+    const p = project('OLD');
+    importCsv(store, p.id, mia.id, 'Key,Type,Title,Status,Epic\nA-1,Story,Shop,New,Web\nA-2,,Pay,Done,Web');
+    importJson(store, p.id, mia.id, JSON.stringify({ format: 'backlogmatters', version: 2, items: [{ id: 1, title: 'Mail', type: 'task', status: 'New' }] }));
+    expect(view(store, p.id)).toEqual([['Shop', 'story', 'New', null], ['Pay', 'story', 'Done', null], ['Mail', 'task', 'New', null]]);
+  });
+});
+
 describe('CSV assignee and labels', () => {
   it('imports Jira columns, including the repeated Labels column', () => {
     const { store, mia, project } = setup();
