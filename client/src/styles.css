@@ -351,6 +351,44 @@ footer {
   margin-top: 16px;
 }
 
+.tokens-card {
+  max-width: 760px;
+  margin: 16px auto 0;
+}
+
+.tokens-card form,
+.new-token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.tokens-card form .field {
+  margin: 0;
+}
+
+.tokens-card form .field:first-child,
+.new-token input {
+  flex: 1 1 200px;
+}
+
+.new-token p {
+  flex-basis: 100%;
+  margin: 12px 0 0;
+}
+
+.tokens-card td:first-child {
+  overflow-wrap: anywhere;
+}
+
+/* Leaves room for the Revoke button on a phone. */
+@media (max-width: 700px) {
+  .tokens-card :is(th, td):nth-child(3) {
+    display: none;
+  }
+}
+
 .card.auth h1 {
   margin-bottom: 8px;
 }

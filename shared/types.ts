@@ -35,6 +35,16 @@ export interface UserSummary {
   displayName: string;
 }
 
+/** An access token as listed; the token itself is only in the response that creates it. */
+export interface AccessToken {
+  id: number;
+  name: string;
+  readOnly: boolean;
+  createdAt: string;
+  /** Null when it does not expire. */
+  expiresAt: string | null;
+}
+
 export interface AuthState {
   /** Feature flag: whether sign-in, user management and the administration page are switched on. */
   accounts: boolean;

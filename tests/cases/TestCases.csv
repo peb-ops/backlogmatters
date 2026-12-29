@@ -49,3 +49,6 @@ Mcp-TaskInStory,BM-16,npm run build,"An assistant creates a task inside a story 
 Dependencies-NoKnownIssues,BM-10,npm install; internet access,"npm audit reports no known issues. Can fail later without a code change, when a new issue is published"
 Projects-DefaultStatuses,BM-9,npm run build,"A new project has Backlog, Ready to start, In progress and Done as statuses and as board columns"
 Transfer-OldStatusNames,BM-9,npm install,"Files that use New and Ready import into Backlog and Ready to start. Projects that already have New and Ready keep them"
+Tokens-StoreAndCheck,BM-18,npm install,"A valid token acts as its owner with the same project access. Bad, expired and revoked tokens get 401 even with a valid cookie. Disabling a user or resetting their password stops their tokens"
+Tokens-Limits,BM-19,npm install,"A read-only token can read but gets 403 on every change. Admin, backup, password and token routes refuse every token, even one of an administrator"
+Tokens-ManageOnAccountPage,BM-20,npm run build,"A new token can be copied once and is not shown again after a reload. A revoked token stops working at once. People only see their own tokens, and single-user mode has none"

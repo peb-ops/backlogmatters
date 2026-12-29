@@ -220,6 +220,19 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE boards DROP COLUMN swimlanes;
   `,
+  // Access tokens for scripts and assistants. No expires_at means the token does not expire.
+  `
+  CREATE TABLE access_tokens (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    read_only INTEGER NOT NULL CHECK (read_only IN (0,1)),
+    created_at TEXT NOT NULL,
+    expires_at TEXT
+  );
+  CREATE INDEX access_tokens_user ON access_tokens(user_id);
+  `,
 ];
 
 /** Brings the database up to `target` migrations. Tests pass a lower target to build an old database. */

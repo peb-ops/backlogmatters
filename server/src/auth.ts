@@ -7,6 +7,8 @@ declare global {
   namespace Express {
     interface Request {
       user?: User;
+      /** Set when the request signed in with an access token instead of the session cookie. */
+      viaToken?: boolean;
     }
   }
 }
@@ -62,13 +64,31 @@ export function endSession(store: Store, req: Request, res: Response): void {
   res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 }
 
+/** The returned token is the only copy; the database keeps its hash. */
+export function createToken(store: Store, userId: number, t: { name: string; readOnly: boolean; expiresAt: string | null }): { id: number; token: string } {
+  const token = `bm_${randomBytes(32).toString('base64url')}`;
+  return { id: store.createToken({ ...t, userId, tokenHash: sha256(token) }), token };
+}
+
 /** With accounts off there is no sign-in: every request runs as the built-in local user. */
 export function loadUser(store: Store, accounts: boolean) {
   const local = accounts ? undefined : store.localUser();
   return (req: Request, _res: Response, next: NextFunction) => {
+    if (local) {
+      req.user = local;
+      return next();
+    }
+    // A request that sends a token is never treated as the signed-in browser, even when the token is bad.
+    const bearer = /^Bearer(?:\s+(.*))?$/i.exec(req.headers.authorization ?? '');
+    if (bearer) {
+      const found = store.findToken(sha256(bearer[1] ?? ''));
+      if (!found) return next(new HttpError(401, 'This access token is not valid'));
+      req.user = found.user;
+      req.viaToken = true;
+      return next(found.readOnly && !isRead(req) ? new HttpError(403, 'This access token is read-only') : undefined);
+    }
     const token = sessionToken(req);
-    if (local) req.user = local;
-    else if (token) req.user = store.sessionUser(sha256(token));
+    if (token) req.user = store.sessionUser(sha256(token));
     next();
   };
 }
@@ -87,10 +107,16 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction): 
   next(req.user?.role === 'admin' ? undefined : new HttpError(403, 'Administrators only'));
 }
 
+/** For routes that need a person at the browser, whatever the role of the token's owner. */
+export function refuseTokens(req: Request, _res: Response, next: NextFunction): void {
+  next(req.viaToken ? new HttpError(403, 'Access tokens cannot be used for this') : undefined);
+}
+
+const isRead = (req: Request) => req.method === 'GET' || req.method === 'HEAD';
+
 /** Browsers cannot add this header to a cross-site request without a CORS preflight, which we never grant. */
 export function requireAppHeader(req: Request, _res: Response, next: NextFunction): void {
-  const safe = req.method === 'GET' || req.method === 'HEAD';
-  next(safe || req.get('X-Requested-With') === 'bm' ? undefined : new HttpError(403, 'Request blocked'));
+  next(isRead(req) || req.get('X-Requested-With') === 'bm' ? undefined : new HttpError(403, 'Request blocked'));
 }
 
 const MAX_FAILURES = 5;

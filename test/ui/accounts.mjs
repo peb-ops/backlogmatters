@@ -90,6 +90,35 @@ export async function accounts({ page, base, step }) {
     await page.getByText('Change password').first().waitFor({ timeout: 3000 });
   });
 
+  const tokenStatus = (token) => page.evaluate((t) => fetch('/api/v1/projects', { headers: { authorization: `Bearer ${t}` } }).then((r) => r.status), token);
+  let token;
+  await step('a new access token can be copied once and is not shown again', async () => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByLabel('Name', { exact: true }).fill('Nightly report');
+    await page.getByRole('button', { name: 'Create token' }).click();
+    const shown = page.getByLabel('New token');
+    await shown.waitFor({ timeout: 3000 });
+    token = await shown.inputValue();
+    await page.getByRole('button', { name: 'Copy', exact: true }).click();
+    await page.getByRole('button', { name: 'Copied' }).waitFor({ timeout: 3000 });
+    assert((await page.evaluate(() => navigator.clipboard.readText())) === token, 'the clipboard does not hold the token');
+    assert((await tokenStatus(token)) === 200, 'the new token does not work');
+    await page.getByRole('row', { name: /Nightly report Read only/ }).waitFor({ timeout: 3000 });
+    await page.reload();
+    await page.getByRole('row', { name: /Nightly report/ }).waitFor({ timeout: 3000 });
+    assert(!(await shown.count()) && !(await page.content()).includes(token), 'the token is shown again');
+  });
+
+  await step(
+    'a revoked access token stops working at once',
+    async () => {
+      await page.getByRole('button', { name: 'Revoke Nightly report' }).click();
+      await page.getByRole('row', { name: /Nightly report/ }).waitFor({ state: 'detached', timeout: 3000 });
+      assert((await tokenStatus(token)) === 401, 'the revoked token still works');
+    },
+    { expectErrors: true },
+  );
+
   await step(
     'sign out returns to the project list; a wrong password is refused',
     async () => {
@@ -144,7 +173,14 @@ export async function accounts({ page, base, step }) {
 
   await step('no sideways scrolling at phone width', async () => {
     await page.setViewportSize({ width: 390, height: 800 });
-    for (const hash of ['#/', '#/p/1/backlog', '#/p/1/map', '#/search?q=a']) {
+    await page.goto(base + '/#/account');
+    await page.getByLabel('Name', { exact: true }).fill('A-long-token-name-without-any-spaces-in-it');
+    await page.getByLabel('Access').selectOption('write');
+    await page.getByRole('button', { name: 'Create token' }).click();
+    await page.getByLabel('New token').waitFor({ timeout: 3000 });
+    const revoke = await page.getByRole('button', { name: /^Revoke A-long/ }).boundingBox();
+    assert(revoke.x + revoke.width <= 370, `the Revoke button ends at ${revoke.x + revoke.width}px, outside its card`);
+    for (const hash of ['#/account', '#/', '#/p/1/backlog', '#/p/1/map', '#/search?q=a']) {
       await page.goto(base + '/' + hash);
       await page.waitForTimeout(400);
       const width = await page.evaluate(() => document.documentElement.scrollWidth);

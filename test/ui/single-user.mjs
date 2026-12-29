@@ -14,7 +14,9 @@ export async function singleUser({ page, base, step, outDir }) {
   await step('projects page shows the empty state and no account controls', async () => {
     await page.goto(base);
     await page.getByText('No projects yet').waitFor({ timeout: 5000 });
-    for (const text of ['Sign out', 'Administration']) assert(!(await page.getByText(text).count()), `${text} is visible with accounts off`);
+    await page.goto(base + '/#/account');
+    await page.getByRole('button', { name: 'New project' }).waitFor({ timeout: 3000 });
+    for (const text of ['Sign out', 'Administration', 'Access tokens']) assert(!(await page.getByText(text).count()), `${text} is visible with accounts off`);
   });
 
   await step('backup downloads from the projects page', async () => {

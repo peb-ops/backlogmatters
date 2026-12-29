@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { MOSCOW_LABEL, computeIssues, sizeOf, templateColumns, type ColumnInput } from '../../shared/logic';
 import type {
+  AccessToken,
   Access,
   Board,
   BoardColumn,
@@ -193,6 +194,39 @@ export class Store {
 
   purgeExpiredSessions(): void {
     this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now());
+  }
+
+  // ---- access tokens ----
+
+  createToken(t: { userId: number; name: string; tokenHash: string; readOnly: boolean; expiresAt: string | null }): number {
+    return this.insert('access_tokens', { ...t, createdAt: now() });
+  }
+
+  listTokens(userId: number): AccessToken[] {
+    const rows = this.db
+      .prepare('SELECT id, name, read_only AS readOnly, created_at AS createdAt, expires_at AS expiresAt FROM access_tokens WHERE user_id = ? ORDER BY id DESC')
+      .all(userId) as (Omit<AccessToken, 'readOnly'> & { readOnly: number })[];
+    return rows.map((t) => ({ ...t, readOnly: !!t.readOnly }));
+  }
+
+  /** The owner of a token that is still valid, and whether it may only read. */
+  findToken(tokenHash: string): { user: User; readOnly: boolean } | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT t.user_id AS userId, t.read_only AS readOnly FROM access_tokens t JOIN users u ON u.id = t.user_id
+         WHERE t.token_hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?) AND u.disabled = 0`,
+      )
+      .get(tokenHash, now()) as { userId: number; readOnly: number } | undefined;
+    return row && { user: this.getUser(row.userId)!, readOnly: !!row.readOnly };
+  }
+
+  /** False when the user has no such token. */
+  deleteToken(userId: number, id: number): boolean {
+    return this.db.prepare('DELETE FROM access_tokens WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;
+  }
+
+  deleteUserTokens(userId: number): void {
+    this.db.prepare('DELETE FROM access_tokens WHERE user_id = ?').run(userId);
   }
 
   // ---- projects ----

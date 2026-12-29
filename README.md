@@ -101,7 +101,8 @@ Scripts and other programs can use `http://localhost:4780/api/v1`: projects, ite
 dependencies. Fields in v1 responses are not renamed or removed. Other paths under `/api` belong to the app itself and can change.
 
 - Requests that change something need the header `X-Requested-With: bm`.
-- With sign-in on, v1 needs a signed-in session and follows the same project permissions as the app.
+- With sign-in on, create an access token on your account page (click your name) and send it as `Authorization: Bearer <token>`.
+  It has the same project permissions as you, or only reads if you made it read-only.
 - `GET /projects/:id/items` is paged: `limit` (1 to 200, default 50) and `offset`. The response has `items` in rank order and `total`.
 - `GET /search` finds items in every project you can see, paged the same way. `q` takes words, which must all match, or an item key.
   `label`, `status` and `assignee` take a whole name. For example: `/search?q=checkout&status=Ready%20to%20start`.
