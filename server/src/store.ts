@@ -895,7 +895,8 @@ export class Store {
     };
   }
 
-  backup(): Buffer {
-    return this.db.serialize();
+  /** Writes a complete copy of the database to a new file. */
+  async backup(file: string): Promise<void> {
+    await this.db.backup(file);
   }
 }

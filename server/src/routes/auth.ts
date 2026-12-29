@@ -1,4 +1,7 @@
-import type { Response, Router } from 'express';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { NextFunction, Response, Router } from 'express';
 import { z } from 'zod';
 import type { AuthState } from '../../../shared/types';
 import {
@@ -129,7 +132,7 @@ export function authRoutes(r: Router, store: Store, accounts: boolean): void {
     res.status(204).end();
   });
 
-  r.get('/admin/backup', requireAdmin, (_req, res) => sendBackup(store, res));
+  r.get('/admin/backup', requireAdmin, (_req, res, next) => sendBackup(store, res, next));
 }
 
 /**
@@ -139,13 +142,28 @@ export function authRoutes(r: Router, store: Store, accounts: boolean): void {
 export function backupRoute(r: Router, store: Store, accounts: boolean): void {
   r.get('/backup', requireUser, (req, res, next) => {
     if (accounts && req.user!.role !== 'admin') return next(new HttpError(403, 'Administrators only'));
-    sendBackup(store, res);
+    return sendBackup(store, res, next);
   });
 }
 
-function sendBackup(store: Store, res: Response): void {
+async function sendBackup(store: Store, res: Response, next: NextFunction): Promise<void> {
   const date = new Date().toISOString().slice(0, 10);
-  res.setHeader('Content-Type', 'application/octet-stream');
-  res.setHeader('Content-Disposition', `attachment; filename="backlogmatters-backup-${date}.db"`);
-  res.send(store.backup());
+  let folder: string | undefined;
+  try {
+    // Only this user can open the folder; the file has everyone's data.
+    folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bm-backup-'));
+    const file = path.join(folder, 'backup.db');
+    await store.backup(file);
+    res.type('application/octet-stream');
+    await new Promise<void>((resolve, reject) =>
+      // The path can contain a folder that starts with a dot, which is refused by default.
+      res.download(file, `backlogmatters-backup-${date}.db`, { dotfiles: 'allow' }, (err) => (err ? reject(err) : resolve())),
+    );
+  } catch (err) {
+    // After a cancelled download there is nobody left to tell.
+    if (!res.headersSent && !res.destroyed) next(err);
+  } finally {
+    // Windows can hold on to a file for a moment after a cancelled download.
+    if (folder) await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch((err) => console.error(err));
+  }
 }

@@ -66,3 +66,4 @@ ApiV1-GuideExamplesRun,BM-23,npm run build,"Every PowerShell example in docs/api
 Attachments-UploadAndDownload,BM-29,npm run build,"A file on an item downloads unchanged and only as a download. A file over 10 MB is refused with a clear message, and a deleted file is gone"
 Checks-ShowConnectionErrors,BM-46,npm run build,"A refused request gives the server's message. A request that gets no reply gives the connection error instead of hiding it"
 Docker-LogsRequests,BM-47,Docker running,"docker compose logs shows a line per API request with its status and duration, without search words. The size of the log is limited"
+Backup-IncludesFiles,BM-30,npm run build,"A backup is intact and has the files on items. The temporary file is removed after the download, also when it is cancelled"
