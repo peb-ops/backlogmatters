@@ -120,15 +120,7 @@ dependencies. Fields in v1 responses are not renamed or removed. Other paths und
 - `GET /search` finds items in every project you can see, paged the same way. `q` takes words, which must all match, or an item key.
   `label`, `status` and `assignee` take a whole name. For example: `/search?q=checkout&status=Ready%20to%20start`.
 
-In PowerShell, creating an item and finding it again:
-
-```powershell
-$api = 'http://127.0.0.1:4780/api/v1'
-$project = (Invoke-RestMethod "$api/projects")[0]
-$body = @{ title = 'Try the API'; type = 'task'; labels = @('script') } | ConvertTo-Json
-$item = Invoke-RestMethod "$api/projects/$($project.id)/items" -Method Post -Headers @{ 'X-Requested-With' = 'bm' } -ContentType 'application/json' -Body $body
-Invoke-RestMethod "$api/items/$($item.id)"
-```
+`docs/api-guide.md` has PowerShell examples, from creating a project to running a sprint.
 
 ## AI assistants (MCP)
 
@@ -172,6 +164,7 @@ Anyone who can read that file can use the token, so keep it out of shared folder
 | `server/src/routes/` | HTTP API |
 | `server/src/mcp.ts` | MCP server for AI assistants; uses the HTTP API |
 | `client/src/` | React web client |
+| `docs/api-guide.md` | PowerShell examples for the public API; a test runs them |
 | `docs/openapi.json` | Description of the public API; a test fails when a route is missing from it |
 | `packaging/` | Launchers and the end-user README copied into the zip |
 
