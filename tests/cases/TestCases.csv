@@ -52,3 +52,4 @@ Transfer-OldStatusNames,BM-9,npm install,"Files that use New and Ready import in
 Tokens-StoreAndCheck,BM-18,npm install,"A valid token acts as its owner with the same project access. Bad, expired and revoked tokens get 401 even with a valid cookie. Disabling a user or resetting their password stops their tokens"
 Tokens-Limits,BM-19,npm install,"A read-only token can read but gets 403 on every change. Admin, backup, password and token routes refuse every token, even one of an administrator"
 Tokens-ManageOnAccountPage,BM-20,npm run build,"A new token can be copied once and is not shown again after a reload. A revoked token stops working at once. People only see their own tokens, and single-user mode has none"
+Mcp-UsesToken,BM-21,npm run build,"With sign-in on, the MCP server says it needs a token. With one it creates and assigns items. After the token is revoked it says so"

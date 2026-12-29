@@ -12,13 +12,14 @@ function Read-Mcp {
   $line.Result | ConvertFrom-Json
 }
 
-function Start-Mcp([string]$url) {
+function Start-Mcp([string]$url, [string]$token = '') {
   $info = New-Object Diagnostics.ProcessStartInfo 'node', 'dist/mcp.cjs'
   $info.WorkingDirectory = $root
   $info.UseShellExecute = $false
   $info.RedirectStandardInput = $true
   $info.RedirectStandardOutput = $true
   $info.EnvironmentVariables['BM_URL'] = $url
+  $info.EnvironmentVariables['BM_TOKEN'] = $token
   $script:mcp = [Diagnostics.Process]::Start($info)
   Send-Mcp @{ id = 0; method = 'initialize'; params = @{ protocolVersion = '2025-06-18'; capabilities = @{}; clientInfo = @{ name = 'test'; version = '1' } } }
   Assert ((Read-Mcp).result.protocolVersion -eq '2025-06-18') 'the server accepts the older protocol version'

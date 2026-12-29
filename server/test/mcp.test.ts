@@ -3,15 +3,16 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { createToken, hashPassword } from '../src/auth';
 import { openDb } from '../src/db';
 import { Store } from '../src/store';
 
 const server = createApp(new Store(openDb(':memory:')), { accounts: false }).listen(0, '127.0.0.1');
 const clients: Client[] = [];
 
-async function connect(url: string): Promise<Client> {
+async function connect(url: string, token = ''): Promise<Client> {
   const client = new Client({ name: 'test', version: '1.0.0' });
-  const env = { ...(process.env as Record<string, string>), BM_URL: url };
+  const env = { ...(process.env as Record<string, string>), BM_URL: url, BM_TOKEN: token };
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ['--import', 'tsx', 'server/src/mcp.ts'], env }));
   clients.push(client);
   return client;
@@ -146,13 +147,56 @@ describe('MCP server', () => {
     }
   });
 
-  it('says when the app is not running, or needs sign-in', async () => {
+  it('works with sign-in on when given a token', async () => {
+    const store = new Store(openDb(':memory:'));
+    const person = (username: string, displayName: string) => store.createUser({ username, displayName, passwordHash: hashPassword('password1'), role: 'manager' });
+    const [mia, sam, twin] = [person('mia', 'Mia'), person('sam', 'Sam Lee'), person('sam2', 'Sam Lee')];
+    const locked = createApp(store, { accounts: true }).listen(0, '127.0.0.1');
+    await new Promise((resolve) => locked.once('listening', resolve));
+    const url = `http://127.0.0.1:${(locked.address() as AddressInfo).port}`;
+    const make = (readOnly: boolean) => createToken(store, mia.id, { name: 'MCP', readOnly, expiresAt: null });
+    const full = make(false);
+    const [client, reader, wrong] = await Promise.all([connect(url, ` ${full.token}\n`), connect(url, make(true).token), connect(url, 'bm_wrong…')]);
+    const use = (name: string, args: Record<string, unknown> = {}, c = client) => raw(name, args, c);
+    try {
+      expect((await use('create_project', { name: 'Team', key: 'TEAM' })).failed).toBe(false);
+      const project = store.listProjects(mia)[0];
+      expect(project.ownerName).toBe('Mia');
+      store.setMember(project.id, sam.id, 'editor');
+
+      const made = await use('create_item', { project: 'TEAM', title: 'Plan', assignee: 'sam lee' });
+      expect(JSON.parse(made.text)).toMatchObject({ key: 'TEAM-1', assignee: 'Sam Lee' });
+      expect(store.listItems(project.id)[0].assigneeId).toBe(sam.id);
+      expect(JSON.parse((await use('update_item', { item: 'TEAM-1', assignee: 'Mia' })).text).assignee).toBe('Mia');
+      expect(JSON.parse((await use('update_item', { item: 'TEAM-1', status: 'Done' })).text).assignee).toBe('Mia');
+      expect(JSON.parse((await use('update_item', { item: 'TEAM-1', assignee: null })).text).assignee).toBe(null);
+      expect(await use('update_item', { item: 'TEAM-1', assignee: 'Zoe' })).toMatchObject({ failed: true, text: expect.stringContaining('People: Mia, Sam Lee (sam)') });
+      store.setMember(project.id, twin.id, 'viewer');
+      expect(await use('update_item', { item: 'TEAM-1', assignee: 'Sam Lee' })).toMatchObject({ failed: true, text: expect.stringContaining('use the username') });
+      expect((await use('update_item', { item: 'TEAM-1', assignee: 'sam2' })).failed).toBe(false);
+      expect(store.listItems(project.id)[0].assigneeId).toBe(twin.id);
+
+      expect((await use('list_projects', {}, reader)).failed).toBe(false);
+      expect(await use('add_comment', { item: 'TEAM-1', body: 'No' }, reader)).toMatchObject({ failed: true, text: expect.stringContaining('read-only') });
+
+      store.deleteToken(mia.id, full.id);
+      for (const c of [client, wrong]) {
+        const refused = await use('list_projects', {}, c);
+        expect(refused).toMatchObject({ failed: true, text: expect.stringContaining('BM_TOKEN is wrong, expired or revoked') });
+        expect(refused.text).not.toContain('bm_');
+      }
+    } finally {
+      locked.close();
+    }
+  }, 20_000);
+
+  it('says when the app is not running, or needs a token', async () => {
     const stopped = await raw('list_projects', {}, await connect('http://127.0.0.1:1'));
     expect(stopped).toMatchObject({ failed: true, text: expect.stringContaining('docker compose up -d') });
     const locked = createApp(new Store(openDb(':memory:'))).listen(0, '127.0.0.1');
     await new Promise((resolve) => locked.once('listening', resolve));
     const refused = await raw('list_projects', {}, await connect(`http://127.0.0.1:${(locked.address() as AddressInfo).port}`));
     locked.close();
-    expect(refused).toMatchObject({ failed: true, text: expect.stringContaining('sign-in') });
+    expect(refused).toMatchObject({ failed: true, text: expect.stringContaining('needs an access token') });
   }, 20_000);
 });

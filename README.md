@@ -135,7 +135,20 @@ real path:
 ```
 
 BacklogMatters itself must be running, in Docker or not. If it is not at `http://127.0.0.1:4780`, set its address in the environment
-variable `BM_URL`. An installation with sign-in on is not supported yet.
+variable `BM_URL`.
+
+With sign-in on, the MCP server also needs an access token. Create one on your account page, with "Read and write" access if the
+assistant should change things, and set it as `BM_TOKEN`. The assistant then works as you, in the projects you can open:
+
+```json
+"backlogmatters": {
+  "command": "node",
+  "args": ["C:/path/to/backlogmatters/dist/mcp.cjs"],
+  "env": { "BM_URL": "https://backlog.example.com", "BM_TOKEN": "bm_..." }
+}
+```
+
+Anyone who can read that file can use the token, so keep it out of shared folders and git. Leave `BM_TOKEN` out when sign-in is off.
 
 ## Layout
 

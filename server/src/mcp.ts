@@ -5,16 +5,18 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { version } from '../../package.json';
 import { SIZES, sizeOf } from '../../shared/logic';
-import type { Comment, Dependency, Epic, Item, Label, Project, Release, SearchPage, SearchResult, Status } from '../../shared/types';
+import type { Comment, Dependency, Epic, Item, Label, Member, Project, Release, SearchPage, SearchResult, Status } from '../../shared/types';
 
 const base = (process.env.BM_URL || 'http://127.0.0.1:4780').replace(/\/+$/, '');
+/** Needed when sign-in is on. Encoded, so a badly pasted token is refused by the server instead of breaking the request. */
+const token = encodeURI(process.env.BM_TOKEN?.trim() ?? '');
 
 async function call<T = void>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${base}/api/v1${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'bm' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'bm', ...(token && { Authorization: `Bearer ${token}` }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -24,7 +26,11 @@ async function call<T = void>(method: string, path: string, body?: unknown): Pro
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
-  if (res.status === 401) throw new Error('This BacklogMatters has sign-in switched on, which the MCP server does not support yet.');
+  if (res.status === 401)
+    throw new Error(
+      `${token ? 'The access token in BM_TOKEN is wrong, expired or revoked' : `BacklogMatters at ${base} has sign-in switched on, so it needs an access token`}. ` +
+        "Create one on your account page in BacklogMatters, set it as BM_TOKEN in the MCP server's environment, then restart the MCP server.",
+    );
   if (!res.ok || data === null) throw new Error(data?.error ?? `Unexpected answer from ${base} (${res.status})`);
   return data as T;
 }
@@ -99,6 +105,17 @@ const itemFields = {
 };
 type ItemFields = z.infer<z.ZodObject<typeof itemFields>> & { title?: string };
 
+/** With sign-in on, items are assigned to people with access to the project, by id. */
+async function findPerson(projectId: number, name: string): Promise<number> {
+  const [project, members] = await Promise.all([call<Project>('GET', `/projects/${projectId}`), call<Member[]>('GET', `/projects/${projectId}/members`)]);
+  const people = [{ id: project.ownerId, displayName: project.ownerName, username: '' }, ...members];
+  const wanted = name.trim().toLowerCase();
+  const found = people.filter((p) => wanted && [p.displayName.toLowerCase(), p.username.toLowerCase()].includes(wanted));
+  if (found.length === 1) return found[0].id;
+  const names = people.map((p) => (p.username ? `${p.displayName} (${p.username})` : p.displayName)).join(', ');
+  throw new Error(`${found.length ? `More than one person is called "${name}"; use the username` : `Nobody called "${name}" has access to this project`}. People: ${names}`);
+}
+
 /** Translates the tools' field names to the API's. */
 async function itemBody(projectId: number, { status, priority, size, assignee, story, sprintId, ...same }: ItemFields) {
   let statusId: number | undefined;
@@ -109,7 +126,8 @@ async function itemBody(projectId: number, { status, priority, size, assignee, s
   }
   const effort = size && SIZES.find((s) => s.name === size)!.points;
   const storyId = story ? (await findItem(story)).id : (story as null | undefined);
-  return { ...same, storyId, statusId, moscow: priority, effort, assigneeName: assignee, releaseId: sprintId };
+  const person = token ? { assigneeId: assignee == null ? assignee : await findPerson(projectId, assignee) } : { assigneeName: assignee };
+  return { ...same, ...person, storyId, statusId, moscow: priority, effort, releaseId: sprintId };
 }
 
 const READ = { readOnlyHint: true };
