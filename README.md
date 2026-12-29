@@ -52,6 +52,16 @@ docker compose up -d --build    # after changing or updating the code
 docker compose down             # stop; the data is kept
 ```
 
+On Windows, the PowerShell scripts in `CI/` do these jobs with extra checks:
+
+| Script | What it does |
+| --- | --- |
+| `CI/Start-DockerApp.ps1` | Starts the app and waits until it answers |
+| `CI/Stop-DockerApp.ps1` | Stops the app; the data is kept |
+| `CI/Backup-DockerData.ps1` | Saves a checked backup in `data/backups/` |
+| `CI/Update-DockerApp.ps1` | Builds this version, backs up, tries it on a copy of the data, then replaces the running app and removes old images |
+| `CI/Remove-OldDockerImages.ps1` | Removes this app's unused images, except the one before the current one |
+
 There is no sign-in, so `compose.yaml` publishes the port to this PC only. Keep the `127.0.0.1` in it: without it, anyone on your
 network could open and change your data. If port 4780 is taken, set `BM_PUBLISH_PORT` to another one.
 

@@ -8,4 +8,5 @@ release
 test-results
 planning
 tests
+CI
 *.md
