@@ -1864,3 +1864,55 @@ button.pressed {
 #add-files {
   margin-top: 8px;
 }
+
+.topbar {
+  position: relative;
+}
+
+.bell .menu > button {
+  position: relative;
+  display: flex;
+}
+
+.bell .unread {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.bell .menu-list {
+  z-index: 10;
+  width: 340px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.bell .menu-list strong {
+  overflow-wrap: anywhere;
+}
+
+.bell .read strong {
+  font-weight: 400;
+}
+
+@media (max-width: 700px) {
+  /* As wide as the bar, wherever the bell wraps to. */
+  .bell .menu {
+    position: static;
+  }
+
+  .bell .menu-list {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}

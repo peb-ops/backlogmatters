@@ -195,6 +195,8 @@ to start on any other `BM_HOST`, except in the local Docker setup (`BM_LOCAL_CON
 Setting `BM_ACCOUNTS=1` later keeps all existing projects. The first visit asks for an administrator account; projects created
 before then belong to "Local user" and can be reassigned on the Administration page.
 
+With sign-in on, a bell shows when someone assigns you an item or comments on one you created, are assigned to or commented on.
+
 ## Running as a service for a whole company
 
 The same server works as a shared service: set `BM_ACCOUNTS=1` and `BM_HOST=0.0.0.0`, put it behind a reverse proxy with HTTPS, and

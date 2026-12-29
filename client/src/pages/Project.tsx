@@ -46,7 +46,8 @@ export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
   const reload = useCallback(() => api<Board>('GET', `/projects/${id}/board`).then(setBoard), [id]);
   useEffect(() => {
     reload().catch((e) => setError(e.message));
-  }, [reload]);
+    // Also for an item from a notification: it can be newer than the board that is shown.
+  }, [reload, itemId]);
 
   const run = useCallback(
     async (change: () => Promise<unknown>) => {

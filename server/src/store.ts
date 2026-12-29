@@ -18,6 +18,7 @@ import type {
   ItemEvent,
   Label,
   Member,
+  NotificationList,
   MemberRole,
   Project,
   Release,
@@ -735,6 +736,29 @@ export class Store {
       .pluck()
       .all({ itemId }) as (number | null)[];
     this.notify(itemId, actorId, people, commentId);
+  }
+
+  /** Leaves out projects the user can no longer see. */
+  listNotifications(user: User): NotificationList {
+    const from = `FROM notifications n JOIN items i ON i.id = n.item_id JOIN projects p ON p.id = i.project_id LEFT JOIN users a ON a.id = n.actor_id
+      WHERE n.user_id = @uid AND p.id IN (SELECT value FROM json_each(@projects))`;
+    const params = { uid: user.id, projects: this.visibleProjects(user) };
+    const rows = this.db
+      .prepare(
+        `SELECT n.id, CASE WHEN n.comment_id IS NULL THEN 'assigned' ELSE 'comment' END AS kind, a.display_name AS actorName, p.id AS projectId,
+           i.id AS itemId, p.key || '-' || i.number AS itemKey, i.title AS itemTitle, n.created_at AS createdAt, n.read_at IS NOT NULL AS read
+         ${from} ORDER BY n.id DESC LIMIT 50`,
+      )
+      .all(params) as any[];
+    return {
+      unread: this.db.prepare(`SELECT count(*) ${from} AND n.read_at IS NULL`).pluck().get(params) as number,
+      notifications: rows.map((r) => ({ ...r, read: !!r.read })),
+    };
+  }
+
+  /** Reads everything about the item at once, because opening it shows all of it. */
+  readNotifications(userId: number, itemId: number): void {
+    this.db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND item_id = ? AND read_at IS NULL').run(now(), userId, itemId);
   }
 
   /** Skips the person who did it, disabled accounts and people who cannot see the project (any more). */

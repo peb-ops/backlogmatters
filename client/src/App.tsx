@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { AuthState, User } from '../../shared/types';
 import { api, type Outdated } from './api';
+import { Bell } from './Bell';
 import { Admin } from './pages/Admin';
 import { Account, Login, Setup } from './pages/Auth';
 import { ProjectPage } from './pages/Project';
@@ -66,7 +67,8 @@ export function App() {
 
 /** `accounts` is the feature flag for sign-in and administration; when off, none of that is shown. */
 function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean; onSignedOut: () => void }) {
-  const [route, id, tab, item] = useRoute();
+  const path = useRoute();
+  const [route, id, tab, item] = path;
   const [page, query = ''] = route.split('?');
   // Go back to the project list so the next person to sign in does not land on this user's page.
   const signOut = () =>
@@ -93,6 +95,7 @@ function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean;
         <span className="spacer" />
         {accounts && (
           <>
+            <Bell route={path.join('/')} />
             <a href="#/account">{user.displayName}</a>
             <button className="ghost" onClick={signOut}>
               Sign out

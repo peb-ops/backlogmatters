@@ -154,6 +154,16 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     return { assigneeId, assigneeName: user.displayName };
   }
 
+  // ---- notifications ----
+
+  internal.use('/notifications', requireAccounts(accounts));
+  internal.get('/notifications', (req, res) => res.json(store.listNotifications(req.user!)));
+  internal.post('/notifications/read', (req, res) => {
+    const { itemId } = z.object({ itemId: z.number().int() }).parse(req.body);
+    store.readNotifications(req.user!.id, itemId);
+    res.status(204).end();
+  });
+
   // ---- projects ----
 
   r.get('/projects',(req, res) => res.json(store.listProjects(req.user!)));

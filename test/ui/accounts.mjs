@@ -203,6 +203,60 @@ export async function accounts({ page, base, step }) {
     { expectErrors: true },
   );
 
+  await step('the bell counts, opens the item and counts down', async () => {
+    // The administrator works in another browser while the viewer looks at the project.
+    const other = await page.context().browser().newContext();
+    try {
+      const call = async (url, data) => {
+        const res = await other.request.post(base + '/api' + url, { data, headers: { 'x-requested-with': 'bm' } });
+        assert(res.ok(), `${url} gave ${res.status()}`);
+        return res.json();
+      };
+      await call('/auth/login', { username: 'admin', password: 'correct-horse-1' });
+      const members = await (await other.request.get(base + '/api/projects/1/members')).json();
+      const assigneeId = members.find((m) => m.username === 'viewer1').id;
+      const bell = page.getByRole('button', { name: /^Notifications/ });
+      const count = (n) => page.getByRole('button', { name: `Notifications: ${n} unread`, exact: true }).waitFor({ timeout: 3000 });
+
+      await page.goto(base + '/#/p/1/board');
+      await count(0);
+      await bell.click();
+      await page.getByRole('menuitem', { name: 'No notifications yet' }).press('Escape');
+
+      // Made after this page loaded its board.
+      const first = await call('/v1/projects/1/items', { title: 'Fresh from the administrator', assigneeId });
+      await call(`/v1/projects/1/items/${first.id}/comments`, { body: 'Please look' });
+      const second = await call('/v1/projects/1/items', { title: `Long${'-title-without-spaces'.repeat(6)}`, assigneeId });
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await count(3);
+      for (const width of [1400, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await bell.click();
+        const box = await page.getByRole('menu', { name: 'Notifications' }).boundingBox();
+        assert(box.x >= 0 && box.x + box.width <= width, `the list runs off the screen at ${width}: ${JSON.stringify(box)}`);
+        await page.keyboard.press('Escape');
+      }
+      await page.setViewportSize({ width: 1400, height: 900 });
+
+      // By keyboard: the newest is first, the comment is second.
+      await bell.press('Enter');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await modal.getByText(`ST-${first.number}`, { exact: true }).waitFor({ timeout: 3000 });
+      // Both about this item are read.
+      await count(1);
+      await modal.getByRole('button', { name: 'Close' }).click();
+      await modal.waitFor({ state: 'detached', timeout: 3000 });
+      await bell.click();
+      await page.getByRole('menuitem', { name: new RegExp(`-${second.number} `) }).click();
+      await modal.waitFor({ timeout: 3000 });
+      await count(0);
+      await page.keyboard.press('Escape');
+    } finally {
+      await other.close();
+    }
+  });
+
   await step('no sideways scrolling at phone width', async () => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(base + '/#/account');

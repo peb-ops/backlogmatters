@@ -179,6 +179,22 @@ export interface Attachment {
   createdAt: string;
 }
 
+export interface NotificationList {
+  unread: number;
+  /** The latest ones, newest first. */
+  notifications: {
+    id: number;
+    kind: 'assigned' | 'comment';
+    actorName: string | null;
+    projectId: number;
+    itemId: number;
+    itemKey: string;
+    itemTitle: string;
+    createdAt: string;
+    read: boolean;
+  }[];
+}
+
 export interface Dependency {
   blockerId: number;
   blockedId: number;

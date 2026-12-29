@@ -17,6 +17,7 @@ export async function singleUser({ page, base, step, outDir }) {
     await page.goto(base + '/#/account');
     await page.getByRole('button', { name: 'New project' }).waitFor({ timeout: 3000 });
     for (const text of ['Sign out', 'Administration', 'Access tokens']) assert(!(await page.getByText(text).count()), `${text} is visible with accounts off`);
+    assert(!(await page.getByRole('button', { name: /^Notifications/ }).count()), 'the bell is visible with accounts off');
   });
 
   await step('backup downloads from the projects page', async () => {

@@ -54,6 +54,8 @@ export function StoryProgress({ tasks }: { tasks: Item[] }) {
 }
 
 export interface MenuOption {
+  /** Needed when two options can have the same label. */
+  id?: number;
   label: string;
   about?: string;
   className?: string;
@@ -109,7 +111,7 @@ export function Menu(props: { name: string; value?: string; className?: string; 
         <div className="menu-list" role="menu" aria-label={props.name} tabIndex={-1}>
           {props.options.map((o) => (
             <button
-              key={o.label}
+              key={o.id ?? o.label}
               type="button"
               role={o.checked === undefined ? 'menuitem' : 'menuitemradio'}
               aria-checked={o.checked}
