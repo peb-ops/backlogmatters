@@ -245,6 +245,21 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX attachments_item ON attachments(item_id);
   `,
+  // Without a comment it is about being assigned the item. It goes away with the item or the comment.
+  `
+  CREATE TABLE notifications (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    comment_id INTEGER REFERENCES comments(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    read_at TEXT
+  );
+  CREATE INDEX notifications_user ON notifications(user_id, read_at);
+  CREATE INDEX notifications_item ON notifications(item_id);
+  CREATE INDEX notifications_comment ON notifications(comment_id);
+  `,
 ];
 
 /** Brings the database up to `target` migrations. Tests pass a lower target to build an old database. */

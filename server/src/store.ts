@@ -720,6 +720,34 @@ export class Store {
     this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
   }
 
+  /** Tells the assignee that `actorId` gave them the item. */
+  notifyAssigned(itemId: number, actorId: number): void {
+    this.notify(itemId, actorId, [this.getItem(itemId)!.assigneeId]);
+  }
+
+  /** Tells the item's creator, its assignee and everyone who commented on it. */
+  notifyComment(itemId: number, actorId: number, commentId: number): void {
+    const people = this.db
+      .prepare(
+        `SELECT created_by FROM items WHERE id = @itemId UNION SELECT assignee_id FROM items WHERE id = @itemId
+         UNION SELECT user_id FROM comments WHERE item_id = @itemId`,
+      )
+      .pluck()
+      .all({ itemId }) as (number | null)[];
+    this.notify(itemId, actorId, people, commentId);
+  }
+
+  /** Skips the person who did it, disabled accounts and people who cannot see the project (any more). */
+  private notify(itemId: number, actorId: number, userIds: (number | null)[], commentId?: number): void {
+    const { projectId } = this.getItem(itemId)!;
+    for (const userId of userIds) {
+      if (userId == null || userId === actorId) continue;
+      const user = this.getUser(userId);
+      if (!user || user.disabled || !this.getProject(user, projectId)) continue;
+      this.insert('notifications', { userId, actorId, itemId, commentId, createdAt: now() });
+    }
+  }
+
   listAttachments(itemId: number): Attachment[] {
     return this.db
       .prepare(

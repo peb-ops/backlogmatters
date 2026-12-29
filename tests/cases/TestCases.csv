@@ -68,3 +68,4 @@ Checks-ShowConnectionErrors,BM-46,npm run build,"A refused request gives the ser
 Docker-LogsRequests,BM-47,Docker running,"docker compose logs shows a line per API request with its status and duration, without search words. The size of the log is limited"
 Backup-IncludesFiles,BM-30,npm run build,"A backup is intact and has the files on items. The temporary file is removed after the download, also when it is cancelled"
 Ticket-Files,BM-31,npm run build,"Files are added, downloaded and deleted in the ticket by keyboard. A failed upload says why, and the list fits a phone"
+Notifications-WhoIsTold,BM-27,npm run build,"The assignee is told about being assigned and about comments, the creator about comments. Nobody is told about their own actions or a project they cannot see"

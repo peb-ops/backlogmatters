@@ -445,6 +445,7 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     const id = store.transaction(() => {
       const made = store.createItem(p.id, { ...data, ...extra }, req.user!.id);
       if (labels) store.setItemLabels(p.id, made, labels);
+      store.notifyAssigned(made, req.user!.id);
       return made;
     });
     res.status(201).json(store.getItem(id));
@@ -461,6 +462,7 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     store.transaction(() => {
       store.updateItem(item!.id, { ...patch, ...extra }, req.user!.id);
       if (labels) store.setItemLabels(p.id, item!.id, labels);
+      if (extra.assigneeId != null && extra.assigneeId !== item!.assigneeId) store.notifyAssigned(item!.id, req.user!.id);
     });
     res.json(store.getItem(item!.id));
   });
@@ -490,7 +492,12 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
 
   r.post('/projects/:id/items/:itemId/comments', (req, res) => {
     const { item } = projectItem(req, 'editor');
-    const id = store.createComment(item.id, req.user!.id, commentBody.parse(req.body).body);
+    const { body } = commentBody.parse(req.body);
+    const id = store.transaction(() => {
+      const made = store.createComment(item.id, req.user!.id, body);
+      store.notifyComment(item.id, req.user!.id, made);
+      return made;
+    });
     res.status(201).json(store.getComment(id));
   });
 
