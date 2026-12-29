@@ -58,3 +58,4 @@ CI-UpdateKeepsData,BM-41,Docker running,"Update-DockerApp runs the new version w
 CI-UpdateStopsWhenTrialFails,BM-41,Docker running,"When the new version cannot start on a copy of the data, the running app is not replaced and the next start uses the working version"
 CI-RemoveOldImages,BM-41,Docker running,"Remove-OldDockerImages keeps the current and the newest older image and leaves other projects' images alone"
 CI-TestAllReportsFailure,BM-42,npm install,"Test-All exits 0 only when every check passes, and names a failed check and its log"
+Tokens-StopAfterAdminReset,BM-43,npm run build,"After --reset-admin the old access tokens of that administrator get 401. Tokens of other people keep working"

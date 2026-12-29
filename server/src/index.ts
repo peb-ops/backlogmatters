@@ -51,6 +51,7 @@ async function resetAdmin(store: Store): Promise<void> {
     store.setPassword(user.id, hashPassword(password));
     store.updateUser(user.id, { disabled: false });
     store.deleteUserSessions(user.id);
+    store.deleteUserTokens(user.id);
     console.log(`Password updated. Sign in as ${user.username} with the new password.`);
   } finally {
     rl.close();
