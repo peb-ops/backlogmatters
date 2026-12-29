@@ -91,6 +91,38 @@ describe('JSON export version 2', () => {
     expect(events[0].newValue).toEqual({ id: copy.statuses.find((s) => s.name === 'Done')!.id, text: 'Done', category: 'done' });
   });
 
+  it('never saves imported comments or history in the name of someone else', () => {
+    const { store, boss, mia, project } = setup();
+    const file = JSON.stringify({
+      format: 'backlogmatters',
+      version: 2,
+      items: [{ id: 1, title: 'Plan', type: 'task', assigneeName: 'The Boss' }],
+      comments: [
+        { itemId: 1, author: ' the boss ', body: 'Approved', createdAt: '2026-03-01T00:00:00.000Z' },
+        { itemId: 1, author: 'Mia', body: 'Mine', createdAt: '2026-03-02T00:00:00.000Z' },
+      ],
+      events: [{ itemId: 1, user: 'The Boss', at: '2026-03-01T00:00:00.000Z', field: 'created', oldValue: null, newValue: { text: 'Backlog', category: 'todo' } }],
+    });
+    const load = (key: string, accounts: boolean) => {
+      const p = project(key);
+      store.setMember(p.id, boss.id, 'editor');
+      store.setMember(p.id, mia.id, 'editor');
+      importJson(store, p.id, mia.id, file, accounts);
+      const [item] = store.listItems(p.id);
+      return { item, comments: store.listComments(item.id).map((c) => [c.userName, c.body]), events: store.listEvents(item.id).map((e) => e.userName) };
+    };
+    const signedIn = load('ON', true);
+    expect(signedIn.comments).toEqual([['Mia', '(originally by the boss) Approved'], ['Mia', 'Mine']]);
+    expect(signedIn.events).toEqual(['Mia']);
+    // Assigning work to someone is something an editor may do.
+    expect(signedIn.item.assigneeId).toBe(boss.id);
+
+    // Without sign-in there is nobody to pretend to be, so authors are kept.
+    const signedOut = load('OFF', false);
+    expect(signedOut.comments).toEqual([['The Boss', 'Approved'], ['Mia', 'Mine']]);
+    expect(signedOut.events).toEqual(['The Boss']);
+  });
+
   it('still imports a version 1 file', () => {
     const { store, mia, project } = setup();
     const p = project('OLD');

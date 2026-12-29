@@ -247,6 +247,12 @@ class Importer {
     return this.store.listActiveUsers().find((u) => u.displayName.toLowerCase() === n && this.store.hasAccess(this.projectId, u.id))?.id ?? null;
   }
 
+  /** Who an imported comment or event is saved under. With accounts on never someone else, or a file could put words in their mouth. */
+  author(name: string | null | undefined): number | null {
+    const id = this.person(name);
+    return this.accounts && id !== this.userId ? null : id;
+  }
+
   /** Accounts on: a matching person, else the name alone. Accounts off: the name (assignees are free text then). */
   assignee(raw: string | null | undefined) {
     const name = raw?.trim().slice(0, 60) || null;
@@ -591,7 +597,7 @@ function importHistory(
     const comments = file.comments
       .filter((c) => c.itemId === oldId && c.body.trim())
       .map((c) => {
-        const author = imp.person(c.author);
+        const author = imp.author(c.author);
         const name = c.author?.trim().slice(0, 60);
         const body = author == null && name ? `(originally by ${name}) ${c.body}` : c.body;
         return { userId: author ?? userId, body: body.slice(0, 5000), createdAt: toTime(c.createdAt) ?? new Date().toISOString(), editedAt: toTime(c.editedAt) };
@@ -599,7 +605,7 @@ function importHistory(
     // Events with a time that does not parse are dropped: done times and the burndown depend on it.
     const events = file.events
       .filter((e) => e.itemId === oldId && toTime(e.at))
-      .map((e) => ({ userId: imp.person(e.user) ?? userId, at: toTime(e.at)!, field: e.field, oldValue: remap(e.field, e.oldValue), newValue: remap(e.field, e.newValue) }));
+      .map((e) => ({ userId: imp.author(e.user) ?? userId, at: toTime(e.at)!, field: e.field, oldValue: remap(e.field, e.oldValue), newValue: remap(e.field, e.newValue) }));
     store.importHistory(newId, comments, events);
   }
 }
