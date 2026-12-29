@@ -49,7 +49,7 @@ const ITEM = `id, project_id AS projectId, number, epic_id AS epicId, release_id
 const LABEL = `id, project_id AS projectId, name`;
 
 const STATUS = `id, project_id AS projectId, name, category, position`;
-const DEFAULT_STATUSES = [['New', 'todo'], ['Ready', 'todo'], ['In progress', 'in_progress'], ['Done', 'done']] as const;
+const DEFAULT_STATUSES = [['Backlog', 'todo'], ['Ready to start', 'todo'], ['In progress', 'in_progress'], ['Done', 'done']] as const;
 
 const now = () => new Date().toISOString();
 const snake = (s: string) => s.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase());
@@ -229,7 +229,7 @@ export class Store {
     return !!this.db.prepare('SELECT 1 FROM projects WHERE key = ?').get(key);
   }
 
-  /** New projects start with the default workflow: New, Ready, In progress, Done. */
+  /** New projects start with the default workflow: Backlog, Ready to start, In progress, Done. */
   createProject(p: { key: string; name: string; description?: string; ownerId: number }): number {
     return this.transaction(() => {
       const id = this.insert('projects', { ...p, createdAt: now() });

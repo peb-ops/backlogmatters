@@ -187,8 +187,8 @@ describe('boards', () => {
     const [fresh, ready, doing, done] = statuses.map((s) => s.id);
     expect(boards.map((b) => [b.name, b.kind, b.filter])).toEqual([['Kanban', 'kanban', {}]]);
     expect(boards[0].columns.map((c) => [c.name, c.statusIds, c.wipLimit])).toEqual([
-      ['New', [fresh], null],
-      ['Ready', [ready], null],
+      ['Backlog', [fresh], null],
+      ['Ready to start', [ready], null],
       ['In progress', [doing], null],
       ['Done', [done], null],
     ]);
@@ -251,7 +251,7 @@ describe('boards', () => {
     await manager('POST', `/projects/${p.id}/boards`, { name: 'Scrum', kind: 'scrum' });
     expect((await manager('DELETE', `/projects/${p.id}/statuses/${fresh}`)).status).toBe(204);
     const [kanban, scrum] = (await manager<Board>('GET', `/projects/${p.id}/board`)).data.boards;
-    expect(kanban.columns.map((c) => c.name)).toEqual(['Ready', 'In progress', 'Done']);
+    expect(kanban.columns.map((c) => c.name)).toEqual(['Ready to start', 'In progress', 'Done']);
     expect(scrum.columns[0]).toMatchObject({ name: 'To do', statusIds: [ready] });
   });
 
@@ -530,8 +530,8 @@ describe('project statuses', () => {
     const p = (await manager<Project>('POST', '/projects', { name: 'Flow', key: 'FLOW' })).data;
     const b = (await manager<Board>('GET', `/projects/${p.id}/board`)).data;
     expect(b.statuses.map((s) => [s.name, s.category])).toEqual([
-      ['New', 'todo'],
-      ['Ready', 'todo'],
+      ['Backlog', 'todo'],
+      ['Ready to start', 'todo'],
       ['In progress', 'in_progress'],
       ['Done', 'done'],
     ]);

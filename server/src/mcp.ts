@@ -249,7 +249,7 @@ function createServer(): McpServer {
 
   tool(
     'create_project',
-    'Create a project. It starts with the statuses New, Ready, In progress and Done.',
+    'Create a project. It starts with the statuses Backlog, Ready to start, In progress and Done.',
     ADD,
     { name: z.string(), key: z.string().describe('2 to 6 letters or numbers, used in item keys'), description: z.string().optional() },
     async (a) => {

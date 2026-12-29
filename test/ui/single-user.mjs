@@ -192,21 +192,21 @@ export async function singleUser({ page, base, step, outDir }) {
   };
   await step('board: cards sit in their status columns and move by keyboard and mouse', async () => {
     await tab('Board');
-    await inColumn('New').locator('.card-item').first().waitFor({ timeout: 3000 });
+    await inColumn('Backlog').locator('.card-item').first().waitFor({ timeout: 3000 });
     // Finished tasks start folded; once opened they stay open, also for later steps.
     await inColumn('Done').getByRole('button', { name: '1 finished' }).click();
     assert(await inColumn('Done').locator('.card-item', { hasText: 'Order emails' }).count(), 'done item not in Done');
-    assert(await inColumn('New').locator('.card-item', { hasText: 'Gift cards' }).count(), 'Gift cards not in New');
-    // Keyboard: pick up with Space, move right to the empty Ready column, drop with Space.
+    assert(await inColumn('Backlog').locator('.card-item', { hasText: 'Gift cards' }).count(), 'Gift cards not in Backlog');
+    // Keyboard: pick up with Space, move right to the empty Ready to start column, drop with Space.
     await keyMove('Gift cards', ['ArrowRight']);
-    await inColumn('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
-    // The keyboard move scrolled the board; bring New out from under the fixed Stories column.
+    await inColumn('Ready to start').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+    // The keyboard move scrolled the board; bring Backlog out from under the fixed Stories column.
     await page.locator('.kanban').evaluate((k) => (k.scrollLeft = 0));
     await drag(page, card('Dark mode'), page.locator('.lane-cell[aria-label="In progress, No epic, Tasks without a story"] ol'));
     await inColumn('In progress').locator('.card-item', { hasText: 'Dark mode' }).waitFor({ timeout: 3000 });
     assert(!(await toast()), `error: ${await toast()}`);
     await page.reload();
-    await inColumn('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+    await inColumn('Ready to start').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
     await inColumn('In progress').locator('.card-item', { hasText: 'Dark mode' }).waitFor();
     await card('Wishlist').getByRole('img', { name: 'Assigned to Sam Lee' }).waitFor();
     await tab('Backlog');
@@ -221,7 +221,7 @@ export async function singleUser({ page, base, step, outDir }) {
     const rows = modal.locator('.activity li');
     await rows.first().waitFor({ timeout: 3000 });
     const first = await rows.first().innerText();
-    assert(/You changed status from “New” to “In progress”/.test(first), `activity: ${first}`);
+    assert(/You changed status from “Backlog” to “In progress”/.test(first), `activity: ${first}`);
     const count = await rows.count();
     await modal.getByLabel('Title').focus();
     await modal.getByRole('button', { name: 'Close' }).click();
@@ -253,7 +253,7 @@ export async function singleUser({ page, base, step, outDir }) {
 
   await step('board: moving a card within a column changes the backlog order', async () => {
     await tab('Board');
-    const titles = () => inColumn('New').locator('.card-title').allInnerTexts();
+    const titles = () => inColumn('Backlog').locator('.card-title').allInnerTexts();
     const [first, second] = await titles();
     await keyMove(first, ['ArrowDown']);
     await page.waitForTimeout(500);
@@ -276,7 +276,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await page.route('**/api/items/*', (route) => route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"Move refused"}' }));
       await keyMove('Gift cards', ['ArrowRight']);
       await page.locator('.toast', { hasText: 'Move refused' }).waitFor({ timeout: 3000 });
-      await inColumn('Ready').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+      await inColumn('Ready to start').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await page.locator('.toast button').click();
     },
@@ -315,7 +315,7 @@ export async function singleUser({ page, base, step, outDir }) {
     const titles = await page.locator('.card-item .card-title').allInnerTexts();
     assert(titles.join() === 'Wishlist', `filtered cards: ${titles.join()}`);
     // Counts follow what is shown.
-    assert((await column('New').locator('header .num').innerText()).trim() === '1', 'column count ignores the filter');
+    assert((await column('Backlog').locator('header .num').innerText()).trim() === '1', 'column count ignores the filter');
     await page.getByRole('button', { name: 'Configure board' }).click();
     await modal.getByLabel('Type: Task').uncheck();
     await modal.getByLabel('Label: Frontend').uncheck();
@@ -328,7 +328,7 @@ export async function singleUser({ page, base, step, outDir }) {
   await step('board: rows per epic; dragging across them changes the epic', async () => {
     const names = await page.locator('section.lane').evaluateAll((ls) => ls.map((l) => l.getAttribute('aria-label')));
     assert(names.join() === 'Lane Checkout,Lane No epic', `rows: ${names.join()}`);
-    // Wishlist and Checkout page are both in New, so only the epic changes; later steps rely on the statuses.
+    // Wishlist and Checkout page are both in Backlog, so only the epic changes; later steps rely on the statuses.
     await drag(page, lane('No epic').locator('.card-item', { hasText: 'Wishlist' }), lane('Checkout').locator('.card-item', { hasText: 'Checkout page' }));
     await lane('Checkout').locator('.card-item', { hasText: 'Wishlist' }).waitFor({ timeout: 3000 });
     await page.reload();
@@ -356,8 +356,8 @@ export async function singleUser({ page, base, step, outDir }) {
       await page.getByRole('button', { name: 'Configure board' }).click();
       const rowsIn = modal.locator('.config-column');
       await rowsIn.nth(0).getByLabel('Column name').fill('To do');
-      await rowsIn.nth(1).getByLabel('Ready', { exact: true }).uncheck();
-      await rowsIn.nth(0).getByLabel('Ready', { exact: true }).check();
+      await rowsIn.nth(1).getByLabel('Ready to start', { exact: true }).uncheck();
+      await rowsIn.nth(0).getByLabel('Ready to start', { exact: true }).check();
       await rowsIn.nth(1).getByRole('button', { name: /^Remove/ }).click();
       await modal.getByRole('button', { name: 'Save' }).click();
       await modal.waitFor({ state: 'detached', timeout: 3000 });
@@ -371,8 +371,8 @@ export async function singleUser({ page, base, step, outDir }) {
       assert(error.includes('at least one status'), `empty column error: ${error}`);
       const added = modal.locator('.config-column').last();
       await added.getByLabel('Column name').fill('Waiting');
-      await modal.locator('.config-column').first().getByLabel('Ready').uncheck();
-      await added.getByLabel('Ready').check();
+      await modal.locator('.config-column').first().getByLabel('Ready to start').uncheck();
+      await added.getByLabel('Ready to start').check();
       await added.getByLabel('WIP limit of Waiting').fill('1');
       await modal.getByLabel('WIP limit of To do').fill('1');
       await modal.getByRole('button', { name: 'Save' }).click();
@@ -434,7 +434,7 @@ export async function singleUser({ page, base, step, outDir }) {
     await workflow.locator('li', { has: page.getByLabel('Name of Code review') }).getByText('1 item').waitFor();
     await workflow.getByRole('button', { name: 'Delete Code review' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel(/1 item has status Code review/).selectOption({ label: 'New' });
+    await dialog.getByLabel(/1 item has status Code review/).selectOption({ label: 'Backlog' });
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await dialog.waitFor({ state: 'detached' });
     assert(!(await workflow.getByLabel('Name of Code review').count()), 'deleted status still listed');

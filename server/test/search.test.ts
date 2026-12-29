@@ -58,7 +58,7 @@ describe('search', () => {
 
   it('returns the names a reader needs', () => {
     const [item] = find({ q: 'WEB-1' }).items;
-    expect(item).toMatchObject({ key: 'WEB-1', projectName: 'Web', projectArchived: false, statusName: 'New', labels: ['UI', 'Élan'] });
+    expect(item).toMatchObject({ key: 'WEB-1', projectName: 'Web', projectArchived: false, statusName: 'Backlog', labels: ['UI', 'Élan'] });
     expect(item.labelIds).toHaveLength(2);
   });
 

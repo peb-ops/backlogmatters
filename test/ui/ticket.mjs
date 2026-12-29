@@ -102,7 +102,7 @@ export async function ticket({ page, base, step }) {
       await modal.getByLabel('Status').selectOption({ label: 'Done' });
       const alert = page.getByRole('alert').filter({ hasText: 'Disk is full' });
       await alert.waitFor({ timeout: 3000 });
-      await page.waitForFunction(() => document.querySelector('.modal select:has(option:checked)') && [...document.querySelectorAll('.modal option:checked')].some((o) => o.text === 'New'));
+      await page.waitForFunction(() => document.querySelector('.modal select:has(option:checked)') && [...document.querySelectorAll('.modal option:checked')].some((o) => o.text === 'Backlog'));
       await modal.getByLabel('Description').fill('Precious text');
       await modal.getByRole('button', { name: 'Close' }).click();
       await page.waitForTimeout(600);
@@ -367,13 +367,13 @@ export async function ticket({ page, base, step }) {
     await storyBoard('Story column', 'SCA');
     assert.equal(await page.locator('.kanban-column header span:first-child').first().innerText(), 'Stories');
     assert.equal(await cardTitles(column('Stories')), 'Empty idea,Plan a trip');
-    assert.equal(await cardTitles(column('New')), 'Loose bug,Pack bags');
+    assert.equal(await cardTitles(column('Backlog')), 'Loose bug,Pack bags');
     await openDone('Travel, Plan a trip');
     assert.equal(await cardTitles(column('Done')), 'Book hotel');
     await card('Plan a trip').getByText('1 of 2 done').waitFor({ timeout: 3000 });
     await card('Empty idea').getByText('No tasks yet').waitFor({ timeout: 3000 });
-    await page.getByRole('button', { name: /Pack bags, New, unassigned, part of Plan a trip/ }).waitFor({ timeout: 3000 });
-    await card('Empty idea').getByText('New', { exact: true }).waitFor({ timeout: 3000 });
+    await page.getByRole('button', { name: /Pack bags, Backlog, unassigned, part of Plan a trip/ }).waitFor({ timeout: 3000 });
+    await card('Empty idea').getByText('Backlog', { exact: true }).waitFor({ timeout: 3000 });
     await page.getByRole('button', { name: /Plan a trip, In progress, unassigned, 1 of 2 done/ }).focus();
     await page.keyboard.press('Enter');
     await tasks.getByText('1 of 2 done').waitFor({ timeout: 3000 });
@@ -488,10 +488,10 @@ export async function ticket({ page, base, step }) {
     const { task, showBoard } = await storyBoard('Story rows', 'SCF', false);
     assert.equal(await laneNames(), 'Lane Plan a trip,Lane Empty idea,Lane Tasks without a story');
     assert.equal(await cardTitles(cell('Stories, Plan a trip')), 'Plan a trip');
-    assert.equal(await cardTitles(cell('New, Plan a trip')), 'Pack bags');
+    assert.equal(await cardTitles(cell('Backlog, Plan a trip')), 'Pack bags');
     await openDone('Plan a trip');
     assert.equal(await cardTitles(cell('Done, Plan a trip')), 'Book hotel');
-    assert.equal(await cardTitles(cell('New, Tasks without a story')), 'Loose bug');
+    assert.equal(await cardTitles(cell('Backlog, Tasks without a story')), 'Loose bug');
 
     // Searching for a task keeps its story, so the row has a name.
     await page.getByLabel('Search cards').fill('pack');
@@ -499,12 +499,12 @@ export async function ticket({ page, base, step }) {
     await page.getByLabel('Search cards').fill('');
 
     // Into another story and another column at once, then out of any story.
-    await drag(page, card('Pack bags'), cell('Ready, Empty idea').locator('ol'));
-    await cell('Ready, Empty idea').locator('.card-item', { hasText: 'Pack bags' }).waitFor({ timeout: 3000 });
+    await drag(page, card('Pack bags'), cell('Ready to start, Empty idea').locator('ol'));
+    await cell('Ready to start, Empty idea').locator('.card-item', { hasText: 'Pack bags' }).waitFor({ timeout: 3000 });
     await card('Empty idea').getByText('0 of 1 done').waitFor({ timeout: 3000 });
     await showBoard();
-    assert.equal(await cardTitles(cell('Ready, Empty idea')), 'Pack bags');
-    await drag(page, card('Pack bags'), cell('Ready, Tasks without a story').locator('ol'));
+    assert.equal(await cardTitles(cell('Ready to start, Empty idea')), 'Pack bags');
+    await drag(page, card('Pack bags'), cell('Ready to start, Tasks without a story').locator('ol'));
     await card('Empty idea').getByText('No tasks yet').waitFor({ timeout: 3000 });
     assert.equal((await api('GET', `/items/${task.id}`)).storyId, null);
 
@@ -717,12 +717,12 @@ export async function ticket({ page, base, step }) {
     await api('POST', `/projects/${id}/items`, { title: 'Loose task', type: 'task', epicId: epic.id });
     await page.reload();
     await card('Loose task').waitFor({ timeout: 3000 });
-    assert.equal(await cardTitles(cell('New, Travel, Plan a trip')), 'Pack bags');
-    assert.equal(await cardTitles(cell('New, Travel, Tasks without a story')), 'Loose task');
-    assert.equal(await cardTitles(cell('New, No epic, Tasks without a story')), 'Loose bug');
+    assert.equal(await cardTitles(cell('Backlog, Travel, Plan a trip')), 'Pack bags');
+    assert.equal(await cardTitles(cell('Backlog, Travel, Tasks without a story')), 'Loose task');
+    assert.equal(await cardTitles(cell('Backlog, No epic, Tasks without a story')), 'Loose bug');
 
-    await drag(page, card('Loose bug'), cell('New, Travel, Plan a trip').locator('ol'));
-    await cell('New, Travel, Plan a trip').locator('.card-item', { hasText: 'Loose bug' }).waitFor({ timeout: 3000 });
+    await drag(page, card('Loose bug'), cell('Backlog, Travel, Plan a trip').locator('ol'));
+    await cell('Backlog, Travel, Plan a trip').locator('.card-item', { hasText: 'Loose bug' }).waitFor({ timeout: 3000 });
     await card('Plan a trip').getByText('1 of 3 done').waitFor({ timeout: 3000 });
     const bug = (await api('GET', `/projects/${id}/items`)).items.find((i) => i.title === 'Loose bug');
     assert.deepEqual([bug.storyId, bug.epicId], [story.id, epic.id]);

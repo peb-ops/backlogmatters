@@ -47,3 +47,5 @@ Transfer-KeepsStories,BM-16,npm run build,"A project exported to CSV or JSON and
 Transfer-OlderFilesImport,BM-16,npm install,"Export files from before tasks could belong to a story still import"
 Mcp-TaskInStory,BM-16,npm run build,"An assistant creates a task inside a story and sees the progress of the story"
 Dependencies-NoKnownIssues,BM-10,npm install; internet access,"npm audit reports no known issues. Can fail later without a code change, when a new issue is published"
+Projects-DefaultStatuses,BM-9,npm run build,"A new project has Backlog, Ready to start, In progress and Done as statuses and as board columns"
+Transfer-OldStatusNames,BM-9,npm install,"Files that use New and Ready import into Backlog and Ready to start. Projects that already have New and Ready keep them"

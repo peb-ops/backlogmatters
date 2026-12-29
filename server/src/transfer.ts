@@ -448,6 +448,9 @@ const exportFile = z.object({
   dependencies: z.array(z.object({ blockerId: z.number(), blockedId: z.number() })).default([]),
 });
 
+/** Default statuses of new projects before they were renamed, with their names now. */
+const RENAMED_DEFAULTS = [['New', 'Backlog'], ['Ready', 'Ready to start']];
+
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 export function importJson(store: Store, projectId: number, userId: number, content: string, accounts = false): ImportResult {
@@ -462,10 +465,17 @@ export function importJson(store: Store, projectId: number, userId: number, cont
   const file = parsed.data;
 
   return store.transaction(() => {
+    // An older file's default statuses are the project's current ones, unless either side uses both names.
+    const has = (list: { name: string }[], name: string) => list.some((s) => s.name.trim().toLowerCase() === name.toLowerCase());
+    const current = store.listStatuses(projectId);
+    const renamed = new Map(
+      RENAMED_DEFAULTS.filter(([from, to]) => has(current, to) && !has(current, from) && !has(file.statuses, to)).map(([from, to]) => [from.toLowerCase(), to]),
+    );
+    const rename = (name: string) => renamed.get(name.trim().toLowerCase()) ?? name;
     // Statuses first (matched by name, else added), so items and boards below find them.
     const statusIds = new Map<number, number>();
     for (const st of [...file.statuses].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))) {
-      const name = st.name.trim().slice(0, 30);
+      const name = rename(st.name).trim().slice(0, 30);
       if (!name) continue;
       const existing = store.listStatuses(projectId).find((x) => x.name.toLowerCase() === name.toLowerCase());
       statusIds.set(st.id, existing?.id ?? store.createStatus(projectId, { name, category: st.category }));
@@ -497,7 +507,7 @@ export function importJson(store: Store, projectId: number, userId: number, cont
         imp.item({
           title: i.title.trim(),
           type: toType(i.type ?? ''),
-          statusId: imp.status(i.status ?? ''),
+          statusId: imp.status(rename(i.status ?? '')),
           description: i.description,
           acceptanceCriteria: i.acceptanceCriteria,
           epicId: i.epicId == null ? null : epicIds.get(i.epicId) ?? null,
@@ -511,7 +521,7 @@ export function importJson(store: Store, projectId: number, userId: number, cont
       );
     }
     for (const d of file.dependencies) imp.dependency(itemIds.get(d.blockerId), itemIds.get(d.blockedId));
-    importBoards(store, projectId, file);
+    importBoards(store, projectId, file, rename);
     importHistory(store, imp, userId, file, itemIds, statusIds, releaseIds);
     // After the history, which would otherwise replace the event of a story whose status has to change.
     const links = file.items.flatMap((i) => {
@@ -526,7 +536,7 @@ export function importJson(store: Store, projectId: number, userId: number, cont
 type ExportFile = z.infer<typeof exportFile>;
 
 /** Same-named boards take the file's layout; others are added. */
-function importBoards(store: Store, projectId: number, file: ExportFile) {
+function importBoards(store: Store, projectId: number, file: ExportFile, rename: (status: string) => string) {
   const statusByName = new Map(store.listStatuses(projectId).map((s) => [s.name.toLowerCase(), s.id]));
   const epicByTitle = new Map(store.listEpics(projectId).map((e) => [e.title.toLowerCase(), e.id]));
   for (const b of file.boards) {
@@ -535,11 +545,11 @@ function importBoards(store: Store, projectId: number, file: ExportFile) {
     const used = new Set<number>();
     const columns = b.columns
       .map((c) => ({
-        name: c.name.trim().slice(0, 30) || 'Column',
+        name: rename(c.name).trim().slice(0, 30) || 'Column',
         wipLimit: toNumber(c.wipLimit, 1, 99) && Math.round(c.wipLimit!),
         // Each status can be in only one column of a board.
         statusIds: c.statuses.flatMap((n) => {
-          const id = statusByName.get(n.trim().toLowerCase());
+          const id = statusByName.get(rename(n).trim().toLowerCase());
           return id == null || used.has(id) ? [] : (used.add(id), [id]);
         }),
       }))

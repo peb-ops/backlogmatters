@@ -59,7 +59,7 @@ it('follows its tasks as they are added, moved, finished, reopened, taken out an
   await move(b, 'Done');
   expect(await storyStatus()).toBe('done');
   expect((await get(story)).doneAt).not.toBeNull();
-  await move(b, 'New');
+  await move(b, 'Backlog');
   expect(await storyStatus()).toBe('in_progress');
   await call('PATCH', `/items/${b.id}`, { storyId: null });
   expect(await storyStatus()).toBe('done');
@@ -82,9 +82,9 @@ it('updates both stories when a task moves between them', async () => {
 });
 
 it('keeps a to-do status chosen earlier while no task has started', async () => {
-  await move(story, 'Ready');
+  await move(story, 'Ready to start');
   await task();
-  expect((await get(story)).statusId).toBe(statusId('Ready'));
+  expect((await get(story)).statusId).toBe(statusId('Ready to start'));
 });
 
 it('follows when a status changes category or is deleted', async () => {
@@ -93,7 +93,7 @@ it('follows when a status changes category or is deleted', async () => {
   expect(await storyStatus()).toBe('in_progress');
   await call('PATCH', `/projects/${pid}/statuses/${review.id}`, { category: 'done' });
   expect(await storyStatus()).toBe('done');
-  expect((await call('DELETE', `/projects/${pid}/statuses/${review.id}?moveTo=${statusId('New')}`)).status).toBe(204);
+  expect((await call('DELETE', `/projects/${pid}/statuses/${review.id}?moveTo=${statusId('Backlog')}`)).status).toBe(204);
   expect(await storyStatus()).toBe('todo');
 });
 

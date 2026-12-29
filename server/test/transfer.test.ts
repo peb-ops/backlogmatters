@@ -59,7 +59,7 @@ describe('JSON export version 2', () => {
     const [k, team] = [copy.boards.find((x) => x.name === 'Kanban')!, copy.boards.find((x) => x.name === 'Team')!];
     expect(copy.boards).toHaveLength(2);
     expect(k.columns.map((c) => [c.name, c.wipLimit, c.statusIds.map(name)])).toEqual([
-      ['To do', null, ['New', 'Ready']],
+      ['To do', null, ['Backlog', 'Ready to start']],
       ['Doing', 2, ['In progress', 'Review']],
       ['Done', null, ['Done']],
     ]);
@@ -180,10 +180,10 @@ describe('tasks in stories', () => {
     expect(view(store, csv.id)).toEqual([
       ['No type', 'task', 'Done', 'Shop'],
       ['Shop', 'story', 'Done', null],
-      ['Missing', 'task', 'New', null],
-      ['In a task', 'task', 'New', null],
-      ['Nested', 'story', 'New', null],
-      ['In itself', 'task', 'New', null],
+      ['Missing', 'task', 'Backlog', null],
+      ['In a task', 'task', 'Backlog', null],
+      ['Nested', 'story', 'Backlog', null],
+      ['In itself', 'task', 'Backlog', null],
     ]);
 
     const json = project('JSON');
@@ -197,7 +197,62 @@ describe('tasks in stories', () => {
     const p = project('OLD');
     importCsv(store, p.id, mia.id, 'Key,Type,Title,Status,Epic\nA-1,Story,Shop,New,Web\nA-2,,Pay,Done,Web');
     importJson(store, p.id, mia.id, JSON.stringify({ format: 'backlogmatters', version: 2, items: [{ id: 1, title: 'Mail', type: 'task', status: 'New' }] }));
-    expect(view(store, p.id)).toEqual([['Shop', 'story', 'New', null], ['Pay', 'story', 'Done', null], ['Mail', 'task', 'New', null]]);
+    expect(view(store, p.id)).toEqual([['Shop', 'story', 'Backlog', null], ['Pay', 'story', 'Done', null], ['Mail', 'task', 'Backlog', null]]);
+  });
+});
+
+describe('files with the old default statuses', () => {
+  const names = (store: Store, projectId: number) => store.listStatuses(projectId).map((s) => s.name);
+  const placed = (store: Store, projectId: number) => {
+    const status = new Map(store.listStatuses(projectId).map((s) => [s.id, s.name]));
+    return store.listItems(projectId).map((i) => [i.title, status.get(i.statusId)]);
+  };
+  const statuses = [
+    { id: 1, name: 'New', category: 'todo', position: 0 },
+    { id: 2, name: 'Ready', category: 'todo', position: 1 },
+    { id: 3, name: 'In progress', category: 'in_progress', position: 2 },
+    { id: 4, name: 'Done', category: 'done', position: 3 },
+  ];
+  const file = {
+    format: 'backlogmatters',
+    version: 2,
+    statuses,
+    boards: [{ name: 'Kanban', kind: 'kanban', columns: statuses.map((s) => ({ name: s.name, statuses: [s.name] })) }],
+    items: [{ id: 1, title: 'Idea', type: 'task', status: 'New' }, { id: 2, title: 'Next', type: 'task', status: 'Ready' }],
+  };
+  const defaults = ['Backlog', 'Ready to start', 'In progress', 'Done'];
+
+  it('puts CSV items in the matching to-do status', () => {
+    const { store, mia, project } = setup();
+    const p = project('CSV');
+    importCsv(store, p.id, mia.id, 'Title,Status\nIdea,New\nNext,Ready\nLater,Backlog\nSoon,Ready to start');
+    expect(placed(store, p.id)).toEqual([['Idea', 'Backlog'], ['Next', 'Ready to start'], ['Later', 'Backlog'], ['Soon', 'Ready to start']]);
+    expect(names(store, p.id)).toEqual(defaults);
+  });
+
+  it('matches them to the current defaults in JSON, on the board too', () => {
+    const { store, mia, project } = setup();
+    const p = project('JSON');
+    importJson(store, p.id, mia.id, JSON.stringify(file));
+    expect(names(store, p.id)).toEqual(defaults);
+    expect(placed(store, p.id)).toEqual([['Idea', 'Backlog'], ['Next', 'Ready to start']]);
+    const ids = store.listStatuses(p.id).map((s) => s.id);
+    expect(store.listBoards(p.id)[0].columns.map((c) => [c.name, c.statusIds])).toEqual(defaults.map((name, i) => [name, [ids[i]]]));
+  });
+
+  it('keeps New and Ready where the project has them, or the file has both names', () => {
+    const { store, mia, project } = setup();
+    const old = project('OLD');
+    const [backlog, ready] = store.listStatuses(old.id);
+    store.updateStatus(backlog.id, { name: 'New' }, mia.id);
+    store.updateStatus(ready.id, { name: 'Ready' }, mia.id);
+    importJson(store, old.id, mia.id, JSON.stringify(file));
+    expect(names(store, old.id)).toEqual(['New', 'Ready', 'In progress', 'Done']);
+    expect(placed(store, old.id)).toEqual([['Idea', 'New'], ['Next', 'Ready']]);
+
+    const both = project('BOTH');
+    importJson(store, both.id, mia.id, JSON.stringify({ ...file, statuses: [...statuses, { id: 5, name: 'Backlog', category: 'todo', position: 4 }] }));
+    expect(placed(store, both.id)).toEqual([['Idea', 'New'], ['Next', 'Ready to start']]);
   });
 });
 

@@ -10,6 +10,6 @@ try {
   Assert ((Invoke-RestMethod "${url}?q=button+CHECKOUT").total -eq 2) 'a word search finds items in both projects'
   $found = Invoke-RestMethod "${url}?q=one-1"
   Assert ($found.total -eq 2 -and $found.items[0].key -eq 'ONE-1') 'the item with the exact key comes first'
-  Assert ((Invoke-RestMethod "${url}?q=checkout&status=new").total -eq 2) 'the status filter keeps matching items'
+  Assert ((Invoke-RestMethod "${url}?q=checkout&status=backlog").total -eq 2) 'the status filter keeps matching items'
   Assert ((Invoke-RestMethod "${url}?q=checkout&status=done").total -eq 0) 'the status filter removes the others'
 } finally { Stop-App }

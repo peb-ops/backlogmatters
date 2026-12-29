@@ -51,7 +51,7 @@ describe('MCP server', () => {
     const epic = await ok('create_epic', { project: 'WEB', title: 'Checkout' });
     const sprint = await ok('create_sprint', { project: 'WEB', name: 'Sprint 1', startDate: '2027-01-04', endDate: '2027-01-15' });
     const first = await ok('create_item', { project: 'WEB', title: 'Cart', type: 'story', size: 'M', labels: ['ui'], epicId: epic.id, sprintId: sprint.id });
-    expect(first).toMatchObject({ key: 'WEB-1', status: 'New', size: 'M', labels: ['ui'], epicId: epic.id, sprintId: sprint.id });
+    expect(first).toMatchObject({ key: 'WEB-1', status: 'Backlog', size: 'M', labels: ['ui'], epicId: epic.id, sprintId: sprint.id });
     for (const title of ['Pay', 'Mail']) await ok('create_item', { project: 'WEB', title });
 
     await ok('rank_item', { item: 'WEB-3' });
@@ -134,7 +134,7 @@ describe('MCP server', () => {
     const cases: [string, Record<string, unknown>, string][] = [
       ['get_project', { project: 'NOPE' }, 'Projects: '],
       ['get_item', { item: 'WEB-99' }, 'no item WEB-99'],
-      ['update_item', { item: 'WEB-1', status: 'Doing' }, 'Statuses: New, Ready, In progress, Done'],
+      ['update_item', { item: 'WEB-1', status: 'Doing' }, 'Statuses: Backlog, Ready to start, In progress, Done'],
       ['update_item', { item: 'WEB-1', state: 'Done' }, 'state'],
       ['rank_item', { item: 'WEB-1', before: 'LONG-1' }, 'same project'],
       ['create_item', { project: 'WEB', title: '' }, 'title'],
