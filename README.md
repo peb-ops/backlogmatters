@@ -50,7 +50,11 @@ Requires Docker Desktop (or Docker Engine with Compose).
 docker compose up -d            # http://localhost:4780
 docker compose up -d --build    # after changing or updating the code
 docker compose down             # stop; the data is kept
+docker compose logs -f app      # follow the log
 ```
+
+The log has one line per API request: time, method, path, status, duration and, with sign-in on, the username. It leaves out search words,
+file names, tokens and everything that is sent or returned. Docker keeps the last 30 MB, until the container is replaced by an update.
 
 On Windows, the PowerShell scripts in `CI/` do these jobs with extra checks:
 

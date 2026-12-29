@@ -76,7 +76,7 @@ async function main(): Promise<void> {
 
   store.purgeExpiredSessions();
   const url = `http://localhost:${config.port}`;
-  const server = createApp(store, config).listen(config.port, config.host, () => {
+  const server = createApp(store, { ...config, log: console.log }).listen(config.port, config.host, () => {
     console.log(`BacklogMatters is running at ${url}`);
     console.log(`Data is stored in ${config.dataDir}`);
     console.log(config.accounts ? 'Sign-in is on.' : 'Sign-in is off (single-user). Set BM_ACCOUNTS=1 to turn on sign-in and administration.');

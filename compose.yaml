@@ -12,5 +12,9 @@ services:
       - "127.0.0.1:${BM_PUBLISH_PORT:-4780}:4780"
     volumes:
       - data:/data
+    # Docker keeps logs without a limit unless told otherwise.
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
 volumes:
   data:

@@ -9,6 +9,8 @@ import { projectRoutes } from './routes/projects';
 import type { Store } from './store';
 
 export interface AppOptions {
+  /** Receives one line per API request. */
+  log?: (line: string) => void;
   /** Folder holding the built web client. Omit to serve the API only. */
   clientDir?: string;
   /** Set when running behind a reverse proxy that terminates HTTPS. */
@@ -25,6 +27,21 @@ export function createApp(store: Store, options: AppOptions = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (options.trustProxy) app.set('trust proxy', 1);
+
+  const { log } = options;
+  if (log) {
+    app.use('/api', (req, res, next) => {
+      const start = performance.now();
+      res.on('close', () => {
+        // Without the query, which has search words and file names.
+        const path = req.originalUrl.split('?')[0];
+        const status = res.writableFinished ? res.statusCode : 'cancelled';
+        const user = accounts && req.user ? ` ${req.user.username}` : '';
+        log(`${new Date().toISOString()} ${req.method} ${path} ${status} ${Math.round(performance.now() - start)}ms${user}`);
+      });
+      next();
+    });
+  }
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
