@@ -69,6 +69,7 @@ export function authRoutes(r: Router, store: Store, accounts: boolean): void {
     if (!verifyPassword(data.current, store.getPasswordHash(user.id) ?? DUMMY_HASH)) throw new HttpError(400, 'Your current password is incorrect');
     store.setPassword(user.id, hashPassword(data.next));
     store.deleteUserSessions(user.id);
+    store.deleteUserTokens(user.id);
     startSession(store, req, res, user.id, true);
     res.status(204).end();
   });

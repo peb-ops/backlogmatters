@@ -63,6 +63,7 @@ export function Login({ onDone }: { onDone: () => void }) {
 export function Account({ user }: { user: User }) {
   const [form, setForm] = useState({ current: '', next: '' });
   const [saved, setSaved] = useState(false);
+  const [changes, setChanges] = useState(0);
   const action = useAction();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -70,6 +71,7 @@ export function Account({ user }: { user: User }) {
     if (await action.run(() => api('POST', '/auth/password', form))) {
       setForm({ current: '', next: '' });
       setSaved(true);
+      setChanges((n) => n + 1);
     }
   };
   return (
@@ -80,6 +82,7 @@ export function Account({ user }: { user: User }) {
           Signed in as {user.username} ({user.role}).
         </p>
         <h2>Change password</h2>
+        <p className="muted">This signs out your other devices and stops all your access tokens.</p>
         <Field label="Current password">
           <input required type="password" autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
         </Field>
@@ -87,12 +90,13 @@ export function Account({ user }: { user: User }) {
           <input required type="password" minLength={8} autoComplete="new-password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
         </Field>
         <ErrorNote message={action.error} />
-        {saved && <p className="ok">Password changed. Other devices have been signed out.</p>}
+        {saved && <p className="ok">Password changed. Other devices have been signed out and your access tokens have stopped.</p>}
         <button className="primary" disabled={action.busy}>
           Change password
         </button>
       </form>
-      <Tokens />
+      {/* A password change removes the tokens, so the list loads again. */}
+      <Tokens key={changes} />
     </>
   );
 }

@@ -120,6 +120,28 @@ export async function accounts({ page, base, step }) {
   );
 
   await step(
+    'changing the password stops the access tokens and clears the list',
+    async () => {
+      await page.getByText('stops all your access tokens').waitFor({ timeout: 3000 });
+      await page.getByLabel('Name', { exact: true }).fill('Old script');
+      await page.getByRole('button', { name: 'Create token' }).click();
+      token = await page.getByLabel('New token').inputValue({ timeout: 3000 });
+      await page.getByRole('row', { name: /Old script/ }).waitFor({ timeout: 3000 });
+      // Back to the first password at the end, because later steps sign in with it.
+      for (const [current, next] of [['correct-horse-1', 'correct-horse-2'], ['correct-horse-2', 'correct-horse-1']]) {
+        await page.getByLabel('Current password').fill(current);
+        await page.getByLabel('New password').fill(next);
+        await page.getByRole('button', { name: 'Change password' }).click();
+        await page.getByText('Password changed.').waitFor({ timeout: 3000 });
+        await page.getByRole('row', { name: /Old script/ }).waitFor({ state: 'detached', timeout: 3000 });
+      }
+      assert(!(await page.getByLabel('New token').count()), 'the stopped token is still offered to copy');
+      assert((await tokenStatus(token)) === 401, 'the token still works');
+    },
+    { expectErrors: true },
+  );
+
+  await step(
     'sign out returns to the project list; a wrong password is refused',
     async () => {
       await page.getByRole('button', { name: 'Sign out' }).click();

@@ -95,6 +95,16 @@ it('stops the tokens of a user whose password is reset, and nobody else\'s', asy
   expect(await status(other.token)).toBe(200);
 });
 
+it('stops your tokens when you change your own password, and nobody else\'s', async () => {
+  const boss = make(store.getCredentials('boss')!.id);
+  const other = make();
+  expect((await admin('POST', '/auth/password', { current: 'wrong one', next: 'new password' })).status).toBe(400);
+  expect(await status(boss.token)).toBe(200);
+  expect((await admin('POST', '/auth/password', { current: 'correct horse', next: 'new password' })).status).toBe(204);
+  expect(await status(boss.token)).toBe(401);
+  expect(await status(other.token)).toBe(200);
+});
+
 it('lets a read-only token read but not change anything', async () => {
   const boss = store.getCredentials('boss')!.id;
   const { token } = make(boss, null, true);

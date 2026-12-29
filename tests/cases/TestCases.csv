@@ -60,3 +60,4 @@ CI-RemoveOldImages,BM-41,Docker running,"Remove-OldDockerImages keeps the curren
 CI-TestAllReportsFailure,BM-42,npm install,"Test-All exits 0 only when every check passes, and names a failed check and its log"
 Tokens-StopAfterAdminReset,BM-43,npm run build,"After --reset-admin the old access tokens of that administrator get 401. Tokens of other people keep working"
 Transfer-ImportKeepsNamesHonest,BM-44,npm run build,"With sign-in on, imported comments and history are saved under the person importing. A comment still says who originally wrote it"
+Tokens-StopAfterPasswordChange,BM-45,npm install,"After you change your own password your access tokens get 401. A wrong current password stops nothing, and tokens of other people keep working"
