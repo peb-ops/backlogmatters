@@ -14,7 +14,9 @@ export async function singleUser({ page, base, step, outDir }) {
   await step('projects page shows the empty state and no account controls', async () => {
     await page.goto(base);
     await page.getByText('No projects yet').waitFor({ timeout: 5000 });
-    for (const text of ['Sign out', 'Administration']) assert(!(await page.getByText(text).count()), `${text} is visible with accounts off`);
+    await page.goto(base + '/#/account');
+    await page.getByRole('button', { name: 'New project' }).waitFor({ timeout: 3000 });
+    for (const text of ['Sign out', 'Administration', 'Access tokens']) assert(!(await page.getByText(text).count()), `${text} is visible with accounts off`);
   });
 
   await step('backup downloads from the projects page', async () => {
@@ -69,13 +71,16 @@ export async function singleUser({ page, base, step, outDir }) {
   async function editItem(title, { moscow, urgency, size, epic, due }) {
     await page.locator('ol.rows li .title', { hasText: title }).click();
     await modal.waitFor();
-    const group = (i) => modal.locator('[role=radiogroup]').nth(i);
-    if (moscow) await group(0).getByRole('radio', { name: new RegExp(`^${moscow}`) }).click();
-    if (urgency) await group(1).getByRole('radio', { name: new RegExp(`^${urgency}`) }).click();
-    if (size) await group(2).getByRole('radio', { name: new RegExp(`^${size}\\b`) }).click();
-    if (epic) await modal.locator('select').nth(2).selectOption({ label: epic });
+    const pick = async (fact, option) => {
+      await modal.getByRole('button', { name: new RegExp(`^${fact}`) }).click();
+      await modal.getByRole('menuitemradio', { name: new RegExp(`^${option}\\b`) }).click();
+    };
+    if (moscow) await pick('Priority', moscow);
+    if (urgency) await pick('Urgency', urgency);
+    if (size) await pick('Size', size);
+    if (epic) await modal.getByLabel('Epic').selectOption({ label: epic });
     if (due) await modal.locator('input[type=date]').fill(due);
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
   }
 
@@ -134,7 +139,7 @@ export async function singleUser({ page, base, step, outDir }) {
   });
 
   await step('status change hides done items until "Show done"', async () => {
-    await page.locator('ol.rows li', { hasText: 'Order emails' }).getByLabel('Status').selectOption('done');
+    await page.locator('ol.rows li', { hasText: 'Order emails' }).getByLabel('Status').selectOption({ label: 'Done' });
     await page.waitForTimeout(500);
     assert(!(await page.locator('ol.rows li', { hasText: 'Order emails' }).count()), 'done item still visible');
     await page.getByLabel('Show done').check();
@@ -142,11 +147,308 @@ export async function singleUser({ page, base, step, outDir }) {
     await page.getByLabel('Show done').uncheck();
   });
 
+  await step('assign an item by name; the name is suggested next time', async () => {
+    await page.locator('ol.rows li .title', { hasText: 'Wishlist' }).click();
+    await modal.getByLabel('Assignee').fill('Sam Lee');
+    await modal.getByRole('button', { name: 'Close' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    const avatar = page.locator('ol.rows li', { hasText: 'Wishlist' }).getByRole('img', { name: 'Assigned to Sam Lee' });
+    assert((await avatar.innerText()) === 'SL', 'initials not shown');
+    await page.locator('ol.rows li .title', { hasText: 'Gift cards' }).click();
+    assert((await modal.locator('#assignee-names option').getAttribute('value')) === 'Sam Lee', 'name not suggested');
+    await page.keyboard.press('Escape');
+  });
+
+  await step('labels: add in the dialog, duplicates collapse, max two chips plus "+n"', async () => {
+    await page.locator('ol.rows li .title', { hasText: 'Wishlist' }).click();
+    const input = modal.getByLabel('Labels');
+    for (const name of ['Frontend', 'frontend', 'customer-x', 'mobile']) {
+      await input.fill(name);
+      await input.press('Enter');
+    }
+    assert((await modal.locator('.tokens .chip').count()) === 3, 'case duplicate was not collapsed');
+    await modal.getByRole('button', { name: 'Close' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    const chips = await page.locator('ol.rows li', { hasText: 'Wishlist' }).locator('.labels .chip').allInnerTexts();
+    assert(chips.join() === 'customer-x,Frontend,+1', `label chips: ${chips.join()}`);
+    await page.locator('ol.rows li .title', { hasText: 'Gift cards' }).click();
+    const suggested = await modal.locator('.tokens datalist option').evaluateAll((os) => os.map((o) => o.value));
+    assert(suggested.includes('Frontend'), `labels not suggested: ${suggested.join()}`);
+    await page.keyboard.press('Escape');
+    await tab('Settings');
+    await page.locator('section.card', { hasText: 'Labels' }).getByText('1 item').first().waitFor();
+    await tab('Backlog');
+    await rows.first().waitFor();
+  });
+
+  const column = (name) => page.locator('section.kanban-column', { has: page.locator('header', { hasText: new RegExp(`^${name}`) }) });
+  const inColumn = (name) => page.locator(`.lane-cell[aria-label^="${name}, "]`);
+  const card = (title) => page.locator('.card-item', { hasText: title });
+  const keyMove = async (title, keys) => {
+    await card(title).focus();
+    // dnd-kit starts listening for the move keys a moment after pick-up.
+    for (const key of ['Space', ...keys, 'Space']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(200);
+    }
+  };
+  await step('board: cards sit in their status columns and move by keyboard and mouse', async () => {
+    await tab('Board');
+    await inColumn('Backlog').locator('.card-item').first().waitFor({ timeout: 3000 });
+    // Finished tasks start folded; once opened they stay open, also for later steps.
+    await inColumn('Done').getByRole('button', { name: '1 finished' }).click();
+    assert(await inColumn('Done').locator('.card-item', { hasText: 'Order emails' }).count(), 'done item not in Done');
+    assert(await inColumn('Backlog').locator('.card-item', { hasText: 'Gift cards' }).count(), 'Gift cards not in Backlog');
+    // Keyboard: pick up with Space, move right to the empty Ready to start column, drop with Space.
+    await keyMove('Gift cards', ['ArrowRight']);
+    await inColumn('Ready to start').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+    // The keyboard move scrolled the board; bring Backlog out from under the fixed Stories column.
+    await page.locator('.kanban').evaluate((k) => (k.scrollLeft = 0));
+    await drag(page, card('Dark mode'), page.locator('.lane-cell[aria-label="In progress, No epic, Tasks without a story"] ol'));
+    await inColumn('In progress').locator('.card-item', { hasText: 'Dark mode' }).waitFor({ timeout: 3000 });
+    assert(!(await toast()), `error: ${await toast()}`);
+    await page.reload();
+    await inColumn('Ready to start').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+    await inColumn('In progress').locator('.card-item', { hasText: 'Dark mode' }).waitFor();
+    await card('Wishlist').getByRole('img', { name: 'Assigned to Sam Lee' }).waitFor();
+    await tab('Backlog');
+    const status = page.locator('ol.rows li', { hasText: 'Dark mode' }).getByLabel('Status');
+    assert((await status.locator('option:checked').innerText()) === 'In progress', 'Backlog does not show the new status');
+  });
+
+  await step('activity: the drag is listed, and leaving a field unchanged adds nothing', async () => {
+    await tab('Board');
+    await card('Dark mode').click();
+    await modal.getByRole('button', { name: /history$/i }).click();
+    const rows = modal.locator('.activity li');
+    await rows.first().waitFor({ timeout: 3000 });
+    const first = await rows.first().innerText();
+    assert(/You changed status from “Backlog” to “In progress”/.test(first), `activity: ${first}`);
+    const count = await rows.count();
+    await modal.getByLabel('Title').focus();
+    await modal.getByRole('button', { name: 'Close' }).click();
+    await modal.waitFor({ state: 'hidden' });
+    await card('Dark mode').click();
+    await modal.getByRole('button', { name: /history$/i }).click();
+    await rows.first().waitFor({ timeout: 3000 });
+    assert((await rows.count()) === count, `an unchanged field added activity (${count} → ${await rows.count()})`);
+    await page.keyboard.press('Escape');
+  });
+
+  await step('comments: add, edit, shown as text, counted on the card', async () => {
+    await card('Dark mode').click();
+    await modal.getByRole('button', { name: /history$/i }).click();
+    await modal.getByLabel('Comment', { exact: true }).fill('<b>x</b>\nsecond line');
+    await page.keyboard.press('Control+Enter');
+    const top = modal.locator('.activity li').first();
+    await top.locator('.comment-body').waitFor({ timeout: 3000 });
+    assert((await top.locator('.comment-body').innerText()) === '<b>x</b>\nsecond line', `comment body: ${await top.locator('.comment-body').innerText()}`);
+    assert(!(await top.locator('b').count()), 'comment rendered as HTML');
+    await top.getByRole('button', { name: 'Edit' }).click();
+    await modal.getByLabel('Edit comment').fill('Looks good');
+    await modal.getByRole('button', { name: 'Save comment' }).click();
+    await top.getByText('(edited)').waitFor({ timeout: 3000 });
+    assert((await top.locator('.comment-body').innerText()) === 'Looks good', 'edit not shown');
+    await page.keyboard.press('Escape');
+    await card('Dark mode').getByRole('img', { name: '1 comment' }).waitFor({ timeout: 3000 });
+  });
+
+  await step('board: moving a card within a column changes the backlog order', async () => {
+    await tab('Board');
+    const titles = () => inColumn('Backlog').locator('.card-title').allInnerTexts();
+    const [first, second] = await titles();
+    await keyMove(first, ['ArrowDown']);
+    await page.waitForTimeout(500);
+    assert((await titles()).slice(0, 2).join() === [second, first].join(), `column order: ${(await titles()).join(' | ')}`);
+    await tab('Backlog');
+    await rows.first().waitFor();
+    const backlog = await rowTitles();
+    assert(backlog.findIndex((t) => t.includes(second)) < backlog.findIndex((t) => t.includes(first)), `backlog order: ${backlog.join(' | ')}`);
+    // Put it back: later steps rely on the original order.
+    await tab('Board');
+    await keyMove(first, ['ArrowUp']);
+    await page.waitForTimeout(500);
+    assert((await titles()).slice(0, 2).join() === [first, second].join(), 'order not restored');
+  });
+
+  await step(
+    'board: a failed move goes back and shows the error',
+    async () => {
+      await tab('Board');
+      await page.route('**/api/items/*', (route) => route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"Move refused"}' }));
+      await keyMove('Gift cards', ['ArrowRight']);
+      await page.locator('.toast', { hasText: 'Move refused' }).waitFor({ timeout: 3000 });
+      await inColumn('Ready to start').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await page.locator('.toast button').click();
+    },
+    { expectErrors: true },
+  );
+
+  await step('board: Enter on a card opens the item', async () => {
+    await tab('Board');
+    await card('Wishlist').focus();
+    await page.keyboard.press('Enter');
+    await modal.waitFor({ timeout: 2000 });
+    await page.keyboard.press('Escape');
+  });
+
+  await step('board: search and quick filters narrow the cards', async () => {
+    const cards = page.locator('.card-item');
+    const total = await cards.count();
+    assert(!(await page.getByRole('button', { name: 'Only mine' }).count()), '"Only mine" shown with accounts off');
+    await page.getByLabel('Search cards').fill('ws-4');
+    assert((await cards.count()) === 1 && (await cards.first().innerText()).includes('Wishlist'), 'search by key');
+    await page.getByLabel('Search cards').fill('');
+    await page.getByRole('button', { name: 'Only bugs' }).click();
+    await page.getByText('No items match these filters.').waitFor();
+    await page.getByRole('button', { name: 'Clear quick filters' }).click();
+    assert((await cards.count()) === total, 'quick filters not cleared');
+  });
+
+  await step('board: a saved filter (Task and label Frontend) survives a reload', async () => {
+    await page.getByRole('button', { name: 'Configure board' }).click();
+    await modal.getByLabel('Type: Task').check();
+    await modal.getByLabel('Label: Frontend').check();
+    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    await page.reload();
+    await page.locator('.toolbar .chip', { hasText: 'Filtered' }).waitFor({ timeout: 3000 });
+    const titles = await page.locator('.card-item .card-title').allInnerTexts();
+    assert(titles.join() === 'Wishlist', `filtered cards: ${titles.join()}`);
+    // Counts follow what is shown.
+    assert((await column('Backlog').locator('header .num').innerText()).trim() === '1', 'column count ignores the filter');
+    await page.getByRole('button', { name: 'Configure board' }).click();
+    await modal.getByLabel('Type: Task').uncheck();
+    await modal.getByLabel('Label: Frontend').uncheck();
+    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    assert(!(await page.locator('.toolbar .chip', { hasText: 'Filtered' }).count()), 'filter not cleared');
+  });
+
+  const lane = (name) => page.locator(`section.lane[aria-label="Lane ${name}"]`);
+  await step('board: rows per epic; dragging across them changes the epic', async () => {
+    const names = await page.locator('section.lane').evaluateAll((ls) => ls.map((l) => l.getAttribute('aria-label')));
+    assert(names.join() === 'Lane Checkout,Lane No epic', `rows: ${names.join()}`);
+    // Wishlist and Checkout page are both in Backlog, so only the epic changes; later steps rely on the statuses.
+    await drag(page, lane('No epic').locator('.card-item', { hasText: 'Wishlist' }), lane('Checkout').locator('.card-item', { hasText: 'Checkout page' }));
+    await lane('Checkout').locator('.card-item', { hasText: 'Wishlist' }).waitFor({ timeout: 3000 });
+    await page.reload();
+    await lane('Checkout').locator('.card-item', { hasText: 'Wishlist' }).waitFor({ timeout: 3000 });
+
+    const toggle = lane('Checkout').locator('header button');
+    await toggle.click();
+    assert((await toggle.getAttribute('aria-expanded')) === 'false', 'epic not folded');
+    assert(!(await lane('Checkout').locator('.card-item').count()), 'folded epic shows cards');
+    await toggle.click();
+    assert(!(await toast()), `error: ${await toast()}`);
+  });
+
+  await step(
+    'board: create a board, add a column with a WIP limit, delete the board',
+    async () => {
+      // A Kanban board, so the columns show without a sprint; a Scrum board would show "No active sprint" here.
+      await page.getByRole('button', { name: 'New board' }).click();
+      await modal.getByLabel('Name').fill('Sprint');
+      await modal.getByRole('button', { name: 'Create' }).click();
+      await modal.waitFor({ state: 'detached', timeout: 3000 });
+      assert((await page.getByLabel('Board').locator('option:checked').innerText()) === 'Sprint', 'new board not selected');
+
+      // Turn the per-status columns into To do / In progress / Done, like the Scrum template.
+      await page.getByRole('button', { name: 'Configure board' }).click();
+      const rowsIn = modal.locator('.config-column');
+      await rowsIn.nth(0).getByLabel('Column name').fill('To do');
+      await rowsIn.nth(1).getByLabel('Ready to start', { exact: true }).uncheck();
+      await rowsIn.nth(0).getByLabel('Ready to start', { exact: true }).check();
+      await rowsIn.nth(1).getByRole('button', { name: /^Remove/ }).click();
+      await modal.getByRole('button', { name: 'Save' }).click();
+      await modal.waitFor({ state: 'detached', timeout: 3000 });
+      const headers = await page.locator('.kanban-column header span:first-child').allInnerTexts();
+      assert(headers.join() === 'Stories,To do,In progress,Done', `columns: ${headers.join()}`);
+
+      await page.getByRole('button', { name: 'Configure board' }).click();
+      await modal.getByRole('button', { name: 'Add column' }).click();
+      await modal.getByRole('button', { name: 'Save' }).click();
+      const error = await modal.locator('.error').innerText({ timeout: 3000 });
+      assert(error.includes('at least one status'), `empty column error: ${error}`);
+      const added = modal.locator('.config-column').last();
+      await added.getByLabel('Column name').fill('Waiting');
+      await modal.locator('.config-column').first().getByLabel('Ready to start').uncheck();
+      await added.getByLabel('Ready to start').check();
+      await added.getByLabel('WIP limit of Waiting').fill('1');
+      await modal.getByLabel('WIP limit of To do').fill('1');
+      await modal.getByRole('button', { name: 'Save' }).click();
+      await modal.waitFor({ state: 'detached', timeout: 3000 });
+      await inColumn('Waiting').locator('.card-item', { hasText: 'Gift cards' }).waitFor({ timeout: 3000 });
+      assert((await column('Waiting').locator('header .num').innerText()).trim() === '1 / 1', 'WIP count');
+      const overLimit = column('To do').locator('header .num.over-limit');
+      assert(/^\d+ \/ 1 over limit$/.test((await overLimit.innerText()).trim()), 'To do column not shown over its limit');
+
+      // Reorder columns in the dialog with the keyboard: move Waiting up one place.
+      await page.getByRole('button', { name: 'Configure board' }).click();
+      await modal.getByRole('button', { name: 'Reorder Waiting' }).focus();
+      for (const key of ['Space', 'ArrowUp', 'Space']) {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(200);
+      }
+      await modal.getByRole('button', { name: 'Save' }).click();
+      await modal.waitFor({ state: 'detached', timeout: 3000 });
+      await page.reload();
+      await column('Waiting').waitFor({ timeout: 3000 });
+      const order = await page.locator('.kanban-column header span:first-child').allInnerTexts();
+      assert(order.join() === 'Stories,To do,In progress,Waiting,Done', `column order after reorder: ${order.join()}`);
+
+      // Clear done hides the Done cards on this board only.
+      assert(await inColumn('Done').locator('.card-item').count(), 'no done cards to clear');
+      let message = '';
+      page.once('dialog', (d) => (message = d.message()));
+      await page.getByRole('button', { name: 'Clear done' }).click();
+      await inColumn('Done').locator('.card-item').first().waitFor({ state: 'detached', timeout: 3000 });
+      assert(/^Hide \d+ done items? from this board\? They stay in the backlog\.$/.test(message), `confirm text: ${message}`);
+      assert(await page.getByRole('button', { name: 'Clear done' }).isDisabled(), 'Clear done still enabled with nothing to clear');
+
+      await page.getByRole('button', { name: 'Configure board' }).click();
+      await modal.getByRole('button', { name: 'Delete board' }).click();
+      await modal.waitFor({ state: 'detached', timeout: 3000 });
+      assert((await page.getByLabel('Board').locator('option:checked').innerText()) === 'Kanban', 'did not fall back to Kanban');
+      await inColumn('Done').locator('.card-item', { hasText: 'Order emails' }).waitFor({ timeout: 3000 });
+      await tab('Backlog');
+      await rows.first().waitFor();
+      assert((await rows.count()) === 5, `deleting a board changed the items: ${(await rowTitles()).join(' | ')}`);
+    },
+    { expectErrors: true },
+  );
+
+  await step('settings: add, rename and delete a workflow status', async () => {
+    await tab('Settings');
+    const workflow = page.locator('section.card', { hasText: 'Workflow' });
+    await workflow.getByLabel('New status name').fill('Review');
+    await workflow.getByLabel('New status category').selectOption({ label: 'In progress' });
+    await workflow.getByRole('button', { name: 'Add status' }).click();
+    const name = workflow.getByLabel('Name of Review');
+    await name.fill('Code review');
+    await name.press('Enter');
+    await workflow.getByLabel('Name of Code review').waitFor();
+    await tab('Backlog');
+    await page.locator('ol.rows li', { hasText: 'Wishlist' }).getByLabel('Status').selectOption({ label: 'Code review' });
+    await page.waitForTimeout(300);
+    await tab('Settings');
+    await workflow.locator('li', { has: page.getByLabel('Name of Code review') }).getByText('1 item').waitFor();
+    await workflow.getByRole('button', { name: 'Delete Code review' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/1 item has status Code review/).selectOption({ label: 'Backlog' });
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    assert(!(await workflow.getByLabel('Name of Code review').count()), 'deleted status still listed');
+    assert(!(await toast()), `error: ${await toast()}`);
+    await tab('Backlog');
+  });
+
   await step('add a blocker', async () => {
     await page.locator('ol.rows li .title', { hasText: 'Checkout page' }).click();
     await modal.getByLabel('Add a blocker').selectOption({ label: 'WS-2 Payment provider integration' });
-    await modal.getByText('Nothing blocks this item.').waitFor({ state: 'detached', timeout: 3000 });
-    await modal.getByRole('button', { name: 'Cancel' }).click();
+    await modal.getByRole('button', { name: 'Remove blocker WS-2' }).waitFor({ timeout: 3000 });
+    await modal.getByRole('button', { name: 'Close' }).click();
     await page.locator('ol.rows li', { hasText: 'Checkout page' }).getByText('Blocked').waitFor();
   });
 
@@ -185,11 +487,92 @@ export async function singleUser({ page, base, step, outDir }) {
     assert(text.includes('Must-haves take 110% of capacity'), `must warning: ${text}`);
   });
 
+  await step('board: start and complete a sprint on a Scrum board', async () => {
+    await tab('Board');
+    await page.getByRole('button', { name: 'New board' }).click();
+    await modal.getByLabel('Name').fill('Team sprint');
+    await modal.getByLabel(/^Scrum/).check();
+    await modal.getByRole('button', { name: 'Create' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    await page.getByText('No active sprint.').waitFor({ timeout: 3000 });
+    assert(!(await page.getByRole('button', { name: 'Clear done' }).count()), 'Clear done shown on a Scrum board');
+    await page.getByLabel('Release to start').selectOption({ label: 'Release 1' });
+    await page.getByRole('button', { name: 'Start sprint' }).click();
+    const bar = page.locator('.sprint-bar');
+    await bar.waitFor({ timeout: 3000 });
+    const text = (await bar.innerText()).replace(/\s+/g, ' ');
+    assert(text.includes('Release 1') && text.includes('0 / 11 points done'), `sprint bar: ${text}`);
+    const titles = (await page.locator('.card-item .card-title').allInnerTexts()).sort();
+    assert(titles.join() === 'Checkout page,Payment provider integration', `sprint cards: ${titles.join()}`);
+    await bar.getByRole('button', { name: 'Burndown' }).click();
+    await modal.getByText('Set start and end dates on the Plan tab to see a burndown.').waitFor({ timeout: 3000 });
+    await page.keyboard.press('Escape');
+
+    await bar.getByRole('button', { name: 'Complete sprint' }).click();
+    await modal.getByText('2 open items').waitFor();
+    await modal.getByRole('button', { name: 'Complete sprint' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    await page.getByText('No active sprint.').waitFor({ timeout: 3000 });
+    await tab('Plan');
+    await page.getByLabel('Release for Checkout page').waitFor();
+    assert((await page.getByLabel('Release for Checkout page').locator('option:checked').innerText()) !== 'Release 1', 'open item kept the release');
+    // The completed sprint keeps a burndown once it has an end date.
+    const done = page.locator('section.column').filter({ has: page.locator('h2', { hasText: /^Release 1$/ }) });
+    await done.getByRole('button', { name: 'Edit' }).click();
+    const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    await modal.getByLabel('Start').fill(day(0));
+    await modal.getByLabel('End').fill(day(3));
+    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    await done.getByRole('button', { name: 'Burndown' }).click();
+    const chart = modal.getByRole('img', { name: /points remaining/ });
+    await chart.waitFor({ timeout: 3000 });
+    const summary = await chart.getAttribute('aria-label');
+    assert(/^0 of 11 points remaining, 3 days left$/.test(summary), `burndown label: ${summary}`);
+    await page.keyboard.press('Escape');
+    await tab('Board');
+    await page.getByRole('button', { name: 'Configure board' }).click();
+    await modal.getByRole('button', { name: 'Delete board' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    assert(!(await toast()), `error: ${await toast()}`);
+  });
+
   await step('health lists issues', async () => {
     await tab('Health');
     await page.waitForTimeout(300);
     const headings = await page.locator('h2').allInnerTexts();
     assert(headings.includes('Ranked above its blocker'), `health headings: ${headings.join(' | ')}`);
+  });
+
+  await step('search: find by word and key, filter, open the item, go back', async () => {
+    const box = page.getByPlaceholder('Search all projects');
+    const results = page.locator('ol.results li');
+    await box.fill('payment INTEGRATION');
+    await page.keyboard.press('Enter');
+    await page.getByRole('status').filter({ hasText: '1 item' }).waitFor({ timeout: 3000 });
+    const key = (await results.locator('.title .muted').innerText()).trim();
+    await results.locator('a.title').click();
+    await modal.waitFor({ timeout: 3000 });
+    assert((await modal.getByLabel('Title').inputValue()) === 'Payment provider integration', 'the wrong item opened');
+    await page.keyboard.press('Escape');
+    await modal.waitFor({ state: 'detached', timeout: 3000 });
+    await page.goBack();
+    await results.first().waitFor({ timeout: 3000 });
+    assert((await box.inputValue()) === 'payment INTEGRATION', 'Back did not restore the search');
+    await box.fill(key);
+    await page.keyboard.press('Enter');
+    // The same item is already listed, so wait for the new search itself before typing the next one.
+    await page.locator(`input[type=search][value="${key}"]`).waitFor({ timeout: 3000 });
+    await results.filter({ hasText: 'Payment provider integration' }).waitFor({ timeout: 3000 });
+    await box.fill('no such words');
+    await page.keyboard.press('Enter');
+    await page.getByText('No items match.').waitFor({ timeout: 3000 });
+    await box.fill('');
+    await page.keyboard.press('Enter');
+    await page.getByText('or pick a filter').waitFor({ timeout: 3000 });
+    await page.getByLabel('Filter by label').selectOption('Frontend');
+    await results.first().waitFor({ timeout: 3000 });
+    await page.goto(base + '/#/p/1/health');
   });
 
   await step(

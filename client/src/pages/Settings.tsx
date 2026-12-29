@@ -1,12 +1,19 @@
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import type { ImportResult, MemberRole, UserSummary } from '../../../shared/types';
+import type { ImportResult, Label, MemberRole, Status, StatusCategory, UserSummary } from '../../../shared/types';
 import { api } from '../api';
 import type { ProjectCtx } from '../board';
-import { Field } from '../ui';
+import { Field, Modal } from '../ui';
+
+const CATEGORY_LABEL: Record<StatusCategory, string> = { todo: 'To do', in_progress: 'In progress', done: 'Done' };
 
 export function Settings({ ctx }: { ctx: ProjectCtx }) {
   return (
     <>
+      <Workflow ctx={ctx} />
+      <Labels ctx={ctx} />
       <Transfer ctx={ctx} />
       {!ctx.accounts && <Backup />}
       {ctx.isOwner ? (
@@ -168,5 +175,191 @@ function Members({ ctx }: { ctx: ProjectCtx }) {
       )}
       <p className="muted">People whose account role is Viewer can only view, whatever access they are given here.</p>
     </section>
+  );
+}
+
+function CategorySelect(props: { value: StatusCategory; onChange: (c: StatusCategory) => void; label: string; disabled?: boolean }) {
+  return (
+    <select aria-label={props.label} value={props.value} disabled={props.disabled} onChange={(e) => props.onChange(e.target.value as StatusCategory)}>
+      {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Workflow({ ctx }: { ctx: ProjectCtx }) {
+  const { project, statuses, items } = ctx.board;
+  const url = `/projects/${project.id}/statuses`;
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState<StatusCategory>('todo');
+  const [deleting, setDeleting] = useState<Status | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  const count = (s: Status) => items.filter((i) => i.statusId === s.id).length;
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await ctx.run(() => api('POST', url, { name, category }))) setName('');
+  };
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const ids = statuses.map((s) => s.id);
+    const order = arrayMove(ids, ids.indexOf(Number(active.id)), ids.indexOf(Number(over.id)));
+    ctx.run(() => api('PUT', `${url}/order`, { ids: order }));
+  }
+
+  return (
+    <section className="card">
+      <h2>Workflow</h2>
+      <p className="muted">The statuses an item can have, in board order. Done statuses count as finished everywhere in the app.</p>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={statuses.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+          <ul className="plain">
+            {statuses.map((s) => (
+              <StatusRow key={s.id} ctx={ctx} status={s} count={count(s)} onDelete={() => (count(s) ? setDeleting(s) : ctx.run(() => api('DELETE', `${url}/${s.id}`)))} />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
+      {ctx.canEdit && (
+        <form className="toolbar" onSubmit={add}>
+          <input required maxLength={30} placeholder="New status" aria-label="New status name" value={name} onChange={(e) => setName(e.target.value)} />
+          <CategorySelect label="New status category" value={category} onChange={setCategory} />
+          <button className="primary">Add status</button>
+        </form>
+      )}
+      {deleting && <DeleteStatus ctx={ctx} status={deleting} count={count(deleting)} onClose={() => setDeleting(null)} />}
+    </section>
+  );
+}
+
+function StatusRow({ ctx, status, count, onDelete }: { ctx: ProjectCtx; status: Status; count: number; onDelete: () => void }) {
+  const url = `/projects/${ctx.board.project.id}/statuses/${status.id}`;
+  const [name, setName] = useState(status.name);
+  useEffect(() => setName(status.name), [status.name]);
+  const sortable = useSortable({ id: status.id, disabled: !ctx.canEdit });
+  const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition };
+  const rename = () => {
+    if (name.trim() === status.name) return;
+    ctx.run(() => api('PATCH', url, { name })).then((ok) => ok || setName(status.name));
+  };
+
+  return (
+    <li ref={sortable.setNodeRef} style={style} className={sortable.isDragging ? 'row dragging' : undefined}>
+      {ctx.canEdit ? (
+        <button className="handle" aria-label={`Reorder ${status.name}`} {...sortable.attributes} {...sortable.listeners}>
+          ⠿
+        </button>
+      ) : (
+        <span className="handle" />
+      )}
+      {ctx.canEdit ? (
+        <input
+          className="title"
+          aria-label={`Name of ${status.name}`}
+          maxLength={30}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={rename}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+      ) : (
+        <span className="title">{status.name}</span>
+      )}
+      <CategorySelect label={`Category of ${status.name}`} value={status.category} disabled={!ctx.canEdit} onChange={(category) => ctx.run(() => api('PATCH', url, { category }))} />
+      <span className="muted status-count">{count === 1 ? '1 item' : `${count} items`}</span>
+      {ctx.canEdit && (
+        <button className="ghost" aria-label={`Delete ${status.name}`} onClick={onDelete}>
+          Delete
+        </button>
+      )}
+    </li>
+  );
+}
+
+function DeleteStatus({ ctx, status, count, onClose }: { ctx: ProjectCtx; status: Status; count: number; onClose: () => void }) {
+  const others = ctx.board.statuses.filter((s) => s.id !== status.id);
+  const [moveTo, setMoveTo] = useState(others[0]?.id);
+  const remove = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await ctx.run(() => api('DELETE', `/projects/${ctx.board.project.id}/statuses/${status.id}?moveTo=${moveTo}`))) onClose();
+  };
+
+  return (
+    <Modal title={`Delete ${status.name}`} onClose={onClose}>
+      <form onSubmit={remove}>
+        <Field label={`${count === 1 ? '1 item has' : `${count} items have`} status ${status.name}. Move them to:`}>
+          <select autoFocus value={moveTo} onChange={(e) => setMoveTo(Number(e.target.value))}>
+            {others.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <footer>
+          <span className="spacer" />
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="danger">Delete</button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
+function Labels({ ctx }: { ctx: ProjectCtx }) {
+  const { labels, items } = ctx.board;
+  return (
+    <section className="card">
+      <h2>Labels</h2>
+      <p className="muted">Add labels to items in the item dialog. Renaming a label to an existing name merges the two.</p>
+      {labels.length === 0 && <p className="muted">No labels yet.</p>}
+      <ul className="plain">
+        {labels.map((l) => (
+          <LabelRow key={l.id} ctx={ctx} label={l} count={items.filter((i) => i.labelIds.includes(l.id)).length} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function LabelRow({ ctx, label, count }: { ctx: ProjectCtx; label: Label; count: number }) {
+  const url = `/projects/${ctx.board.project.id}/labels/${label.id}`;
+  const [name, setName] = useState(label.name);
+  useEffect(() => setName(label.name), [label.name]);
+  const rename = () => {
+    if (name.trim() === label.name) return;
+    ctx.run(() => api('PATCH', url, { name })).then((ok) => ok || setName(label.name));
+  };
+  const remove = () => {
+    if (confirm(`Delete label '${label.name}'? It is removed from ${count === 1 ? '1 item' : `${count} items`}.`)) ctx.run(() => api('DELETE', url));
+  };
+  return (
+    <li>
+      {ctx.canEdit ? (
+        <input
+          className="title"
+          aria-label={`Name of label ${label.name}`}
+          maxLength={30}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={rename}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+      ) : (
+        <span className="title">{label.name}</span>
+      )}
+      <span className="muted status-count">{count === 1 ? '1 item' : `${count} items`}</span>
+      {ctx.canEdit && (
+        <button className="ghost" aria-label={`Delete label ${label.name}`} onClick={remove}>
+          Delete
+        </button>
+      )}
+    </li>
   );
 }

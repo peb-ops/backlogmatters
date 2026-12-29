@@ -21,7 +21,7 @@ function zone(moscow: Moscow, sizeIndex: number): { name: string; className: str
 
 export function PriorityMap({ ctx }: { ctx: ProjectCtx }) {
   const { board, canEdit } = ctx;
-  const open = board.items.filter((i) => i.status !== 'done');
+  const open = board.items.filter((i) => i.category !== 'done');
   const unplaced = open.filter((i) => i.moscow == null || i.effort == null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 

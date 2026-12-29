@@ -1,0 +1,16 @@
+# BacklogMatters for a whole company: sign-in on, behind a reverse proxy that terminates HTTPS.
+name: backlogmatters-company
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      BM_ACCOUNTS: "1"
+      BM_TRUST_PROXY: "1"
+    ports:
+      - "127.0.0.1:${BM_PUBLISH_PORT:-4780}:4780"
+    volumes:
+      - data:/data
+volumes:
+  data:

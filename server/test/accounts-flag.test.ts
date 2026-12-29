@@ -1,7 +1,7 @@
 import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AuthState, Project, User } from '../../shared/types';
+import type { AuthState, Item, Project, User } from '../../shared/types';
 import { createApp } from '../src/app';
 import { openDb } from '../src/db';
 import { Store } from '../src/store';
@@ -43,6 +43,18 @@ describe('accounts flag off', () => {
     const made = await call<Project>(off, 'POST', '/projects', { name: 'Solo', key: 'SOLO' });
     expect(made.status).toBe(201);
     expect((await call(off, 'POST', `/projects/${made.data.id}/items`, { title: 'Works without signing in' })).status).toBe(201);
+  });
+
+  it('assigns by typed name and refuses user ids', async () => {
+    const solo = (await call<Project[]>(off, 'GET', '/projects')).data[0];
+    const item = (await call<Item>(off, 'POST', `/projects/${solo.id}/items`, { title: 'Named', assigneeName: '  Sam  ' })).data;
+    expect(item).toMatchObject({ assigneeId: null, assigneeName: 'Sam' });
+    const url = `/items/${item.id}`;
+    expect((await call(off, 'PATCH', url, { assigneeId: 1 })).status).toBe(400);
+    expect((await call(off, 'PATCH', url, { assigneeName: '' })).status).toBe(400);
+    expect((await call(off, 'PATCH', url, { assigneeName: 'x'.repeat(61) })).status).toBe(400);
+    expect((await call<Item>(off, 'PATCH', url, { assigneeName: null })).data).toMatchObject({ assigneeId: null, assigneeName: null });
+    await call(off, 'DELETE', url);
   });
 
   it('switches off sign-in, administration and sharing', async () => {

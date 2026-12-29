@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { User } from '../../../shared/types';
 import { api, useAction } from '../api';
 import { ErrorNote, Field } from '../ui';
+import { Tokens } from './Tokens';
 
 export function Setup({ onDone }: { onDone: () => void }) {
   const [form, setForm] = useState({ displayName: '', username: '', password: '' });
@@ -62,6 +63,7 @@ export function Login({ onDone }: { onDone: () => void }) {
 export function Account({ user }: { user: User }) {
   const [form, setForm] = useState({ current: '', next: '' });
   const [saved, setSaved] = useState(false);
+  const [changes, setChanges] = useState(0);
   const action = useAction();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -69,26 +71,32 @@ export function Account({ user }: { user: User }) {
     if (await action.run(() => api('POST', '/auth/password', form))) {
       setForm({ current: '', next: '' });
       setSaved(true);
+      setChanges((n) => n + 1);
     }
   };
   return (
-    <form className="card narrow" onSubmit={submit}>
-      <h1>{user.displayName}</h1>
-      <p className="muted">
-        Signed in as {user.username} ({user.role}).
-      </p>
-      <h2>Change password</h2>
-      <Field label="Current password">
-        <input required type="password" autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
-      </Field>
-      <Field label="New password" hint="At least 8 characters">
-        <input required type="password" minLength={8} autoComplete="new-password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
-      </Field>
-      <ErrorNote message={action.error} />
-      {saved && <p className="ok">Password changed. Other devices have been signed out.</p>}
-      <button className="primary" disabled={action.busy}>
-        Change password
-      </button>
-    </form>
+    <>
+      <form className="card narrow" onSubmit={submit}>
+        <h1>{user.displayName}</h1>
+        <p className="muted">
+          Signed in as {user.username} ({user.role}).
+        </p>
+        <h2>Change password</h2>
+        <p className="muted">This signs out your other devices and stops all your access tokens.</p>
+        <Field label="Current password">
+          <input required type="password" autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
+        </Field>
+        <Field label="New password" hint="At least 8 characters">
+          <input required type="password" minLength={8} autoComplete="new-password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
+        </Field>
+        <ErrorNote message={action.error} />
+        {saved && <p className="ok">Password changed. Other devices have been signed out and your access tokens have stopped.</p>}
+        <button className="primary" disabled={action.busy}>
+          Change password
+        </button>
+      </form>
+      {/* A password change removes the tokens, so the list loads again. */}
+      <Tokens key={changes} />
+    </>
   );
 }

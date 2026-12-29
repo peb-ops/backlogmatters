@@ -1,8 +1,9 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { MOSCOW, MOSCOW_ABOUT, MOSCOW_LABEL, MUST_SHARE_LIMIT, SIZES, URGENCIES, URGENCY_ABOUT, URGENCY_LABEL } from '../../shared/logic';
-import type { Moscow } from '../../shared/types';
+import type { Item, Label, Moscow } from '../../shared/types';
+import { initials } from './board';
 
-export function Modal(props: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal(props: { title: string; className?: string; actions?: ReactNode; onClose: () => void; children: ReactNode }) {
   const { onClose } = props;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -11,9 +12,10 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
   }, [onClose]);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={props.title}>
+      <div className={`modal ${props.className ?? ''}`} role="dialog" aria-modal="true" aria-label={props.title}>
         <header>
           <h2>{props.title}</h2>
+          {props.actions}
           <button className="ghost" onClick={onClose} aria-label="Close">
             ✕
           </button>
@@ -34,41 +36,98 @@ export function Field(props: { label: string; children: ReactNode; hint?: string
   );
 }
 
-export interface ChoiceOption<T> {
-  value: T;
-  label: string;
-  about: string;
-  className?: string;
+/** How far a story is, from its tasks. */
+const doneCount = (tasks: Item[]) => tasks.filter((t) => t.category === 'done').length;
+export const progressText = (items: Item[], noun?: string) =>
+  items.length ? `${doneCount(items)} of ${items.length} ${noun ? `${noun} ` : ''}done` : 'No tasks yet';
+
+export function StoryProgress({ tasks }: { tasks: Item[] }) {
+  if (!tasks.length) return <span className="muted">{progressText(tasks)}</span>;
+  return (
+    <div className="progress">
+      <span className="num">{progressText(tasks)}</span>
+      <div className="meter" aria-hidden="true">
+        <div style={{ width: `${(doneCount(tasks) / tasks.length) * 100}%` }} />
+      </div>
+    </div>
+  );
 }
 
-/** A row of described cards to pick one from. Picking the selected card again clears the choice. */
-export function Choice<T extends string | number>(props: {
+export interface MenuOption {
   label: string;
-  value: T | null;
-  options: ChoiceOption<T>[];
-  onChange: (value: T | null) => void;
-}) {
+  about?: string;
+  className?: string;
+  /** Left out for an action, which is never "chosen". */
+  checked?: boolean;
+  onPick: () => void;
+}
+
+/** A button that opens a list of described options. */
+export function Menu(props: { name: string; value?: string; className?: string; options: MenuOption[]; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const items = () => [...root.current!.querySelectorAll<HTMLButtonElement>('[role^=menuitem]')];
+  const close = () => {
+    setOpen(false);
+    trigger.current!.focus();
+  };
+  useEffect(() => {
+    if (open) (items().find((i) => i.getAttribute('aria-checked') === 'true') ?? items()[0]).focus();
+  }, [open]);
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (!open) return;
+    if (e.key === 'Escape') {
+      // Only closes the menu, not the dialog around it.
+      e.stopPropagation();
+      return close();
+    }
+    const list = items();
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1 + list.length, Home: 0, End: list.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    list[to % list.length].focus();
+  };
+
   return (
-    <div className="choice" role="radiogroup" aria-label={props.label}>
-      <span className="choice-label">{props.label}</span>
-      <div className="choice-options">
-        {props.options.map((o) => {
-          const selected = props.value === o.value;
-          return (
+    <div className="menu" ref={root} onKeyDown={onKeyDown} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
+      <button
+        ref={trigger}
+        type="button"
+        className={props.className}
+        aria-label={props.value === undefined ? props.name : `${props.name}: ${props.value}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {props.children}
+      </button>
+      {open && (
+        // Focusable, because Safari does not focus a clicked button and the menu would close before the click.
+        <div className="menu-list" role="menu" aria-label={props.name} tabIndex={-1}>
+          {props.options.map((o) => (
             <button
-              key={o.value}
+              key={o.label}
               type="button"
-              role="radio"
-              aria-checked={selected}
-              className={`${o.className ?? ''} ${selected ? 'selected' : ''}`}
-              onClick={() => props.onChange(selected ? null : o.value)}
+              role={o.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={o.checked}
+              className={o.className}
+              onClick={() => {
+                close();
+                if (!o.checked) o.onPick();
+              }}
             >
-              <strong>{o.label}</strong>
-              <small>{o.about}</small>
+              <span>
+                <strong>{o.label}</strong>
+                {o.about && <small>{o.about}</small>}
+              </span>
+              {o.checked && <span aria-hidden="true">✓</span>}
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -82,6 +141,83 @@ export function MoscowChip({ moscow }: { moscow: Moscow | null }) {
     <span className="chip muted" title="No MoSCoW category yet">
       –
     </span>
+  );
+}
+
+/** Assignee initials; the full name is the accessible name and the tooltip. */
+export function Avatar({ name }: { name: string }) {
+  return (
+    <span className="avatar" role="img" title={name} aria-label={`Assigned to ${name}`}>
+      {initials(name)}
+    </span>
+  );
+}
+
+/** Up to two label chips, then "+n" with the rest in its tooltip. */
+export function LabelChips({ ids, labels }: { ids: number[]; labels: Label[] }) {
+  const names = ids.map((id) => labels.find((l) => l.id === id)?.name).filter((n): n is string => !!n);
+  if (!names.length) return null;
+  const rest = names.slice(2);
+  return (
+    <span className="labels">
+      {names.slice(0, 2).map((n) => (
+        <span key={n} className="chip label">
+          {n}
+        </span>
+      ))}
+      {rest.length > 0 && (
+        <span className="chip label" title={rest.join(', ')} aria-label={`${rest.length} more: ${rest.join(', ')}`}>
+          +{rest.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Token input: Enter or comma adds a name, × removes one; existing names are suggested. */
+export function TokenInput(props: { label: string; values: string[]; suggestions: string[]; onChange: (values: string[]) => void; max: number }) {
+  const [text, setText] = useState('');
+  const add = () => {
+    const name = text.trim().slice(0, 30);
+    setText('');
+    if (!name || props.values.length >= props.max || props.values.some((v) => v.toLowerCase() === name.toLowerCase())) return;
+    // Reuse an existing label's spelling.
+    props.onChange([...props.values, props.suggestions.find((s) => s.toLowerCase() === name.toLowerCase()) ?? name]);
+  };
+  const listId = `tokens-${props.label.replace(/\W/g, '')}`;
+  return (
+    <div className="tokens">
+      {props.values.map((v) => (
+        <span key={v} className="chip label">
+          {v}
+          <button type="button" className="ghost" aria-label={`Remove ${v}`} onClick={() => props.onChange(props.values.filter((o) => o !== v))}>
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        aria-label={props.label}
+        list={listId}
+        maxLength={30}
+        placeholder={props.values.length >= props.max ? `At most ${props.max}` : props.values.length ? 'Add…' : 'Not set'}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={add}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault();
+            add();
+          }
+        }}
+      />
+      <datalist id={listId}>
+        {props.suggestions
+          .filter((s) => !props.values.some((v) => v.toLowerCase() === s.toLowerCase()))
+          .map((s) => (
+            <option key={s} value={s} />
+          ))}
+      </datalist>
+    </div>
   );
 }
 

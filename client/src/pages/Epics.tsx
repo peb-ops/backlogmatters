@@ -24,7 +24,7 @@ export function Epics({ ctx }: { ctx: ProjectCtx }) {
       <div className="grid">
         {board.epics.map((epic) => {
           const items = board.items.filter((i) => i.epicId === epic.id);
-          const done = items.filter((i) => i.status === 'done');
+          const done = items.filter((i) => i.category === 'done');
           const percent = items.length ? Math.round((done.length / items.length) * 100) : 0;
           return (
             <section key={epic.id} className="card" style={{ borderTop: `4px solid ${epic.color}` }}>
@@ -41,7 +41,7 @@ export function Epics({ ctx }: { ctx: ProjectCtx }) {
                 <div style={{ width: `${percent}%` }} />
               </div>
               <p className="meta">
-                {done.length} of {items.length} items done · {points(done)} of {points(items)} pt
+                {done.length} of {items.length} items done · {points(done, board.items)} of {points(items, board.items)} pt
               </p>
             </section>
           );

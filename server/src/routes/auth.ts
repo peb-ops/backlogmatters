@@ -4,9 +4,11 @@ import type { AuthState } from '../../../shared/types';
 import {
   HttpError,
   checkLoginAllowed,
+  createToken,
   endSession,
   hashPassword,
   recordLogin,
+  refuseTokens,
   requireAccounts,
   requireAdmin,
   requireUser,
@@ -30,7 +32,10 @@ export function authRoutes(r: Router, store: Store, accounts: boolean): void {
     res.json(state);
   });
 
-  r.use(['/auth/setup', '/auth/login', '/auth/logout', '/auth/password', '/users', '/admin'], requireAccounts(accounts));
+  r.use(['/auth/setup', '/auth/login', '/auth/logout', '/auth/password', '/auth/tokens', '/users', '/admin'], requireAccounts(accounts));
+
+  // /auth/tokens is where people manage their own tokens; a token must not be able to make or revoke others.
+  r.use(['/auth/setup', '/auth/login', '/auth/logout', '/auth/password', '/auth/tokens', '/admin', '/backup'], refuseTokens);
 
   r.post('/auth/setup', (req, res) => {
     const data = z.object({ username, displayName, password }).parse(req.body);
@@ -64,7 +69,23 @@ export function authRoutes(r: Router, store: Store, accounts: boolean): void {
     if (!verifyPassword(data.current, store.getPasswordHash(user.id) ?? DUMMY_HASH)) throw new HttpError(400, 'Your current password is incorrect');
     store.setPassword(user.id, hashPassword(data.next));
     store.deleteUserSessions(user.id);
+    store.deleteUserTokens(user.id);
     startSession(store, req, res, user.id, true);
+    res.status(204).end();
+  });
+
+  r.get('/auth/tokens', requireUser, (req, res) => res.json(store.listTokens(req.user!.id)));
+
+  r.post('/auth/tokens', requireUser, (req, res) => {
+    const data = z
+      .object({ name: z.string().trim().min(1).max(80), readOnly: z.boolean(), expiresInDays: z.number().int().min(1).max(3650).nullable() })
+      .parse(req.body);
+    const expiresAt = data.expiresInDays === null ? null : new Date(Date.now() + data.expiresInDays * 86_400_000).toISOString();
+    res.status(201).json(createToken(store, req.user!.id, { name: data.name, readOnly: data.readOnly, expiresAt }));
+  });
+
+  r.delete('/auth/tokens/:id', requireUser, (req, res) => {
+    if (!store.deleteToken(req.user!.id, Number(req.params.id))) throw new HttpError(404, 'Access token not found');
     res.status(204).end();
   });
 
@@ -91,7 +112,10 @@ export function authRoutes(r: Router, store: Store, accounts: boolean): void {
       store.updateUser(id, patch);
       if (store.activeAdminCount() === 0) throw new HttpError(400, 'At least one active administrator is required');
     });
-    if (patch.disabled) store.deleteUserSessions(id);
+    if (patch.disabled) {
+      store.deleteUserSessions(id);
+      store.deleteUserTokens(id);
+    }
     res.json(store.getUser(id));
   });
 
@@ -101,6 +125,7 @@ export function authRoutes(r: Router, store: Store, accounts: boolean): void {
     if (!store.getUser(id)) throw new HttpError(404, 'User not found');
     store.setPassword(id, hashPassword(data.password));
     store.deleteUserSessions(id);
+    store.deleteUserTokens(id);
     res.status(204).end();
   });
 

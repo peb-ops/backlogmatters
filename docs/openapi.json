@@ -1,0 +1,1220 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BacklogMatters API",
+    "version": "1",
+    "description": "Work with projects, items, comments, epics, releases, statuses, labels and dependencies. Published fields are not renamed or removed.\n\nWith sign-in on, send an access token from your account page. With sign-in off no token is needed."
+  },
+  "servers": [{"url": "http://localhost:4780/api/v1"}],
+  "security": [{"accessToken": []}, {}],
+  "paths": {
+    "/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "tags": ["Projects"],
+        "summary": "List the projects you can see",
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Project"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      },
+      "post": {
+        "operationId": "createProject",
+        "tags": ["Projects"],
+        "summary": "Create a project",
+        "parameters": [{"$ref": "#/components/parameters/AppHeader"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProjectCreate"}}}},
+        "responses": {
+          "201": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Project"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"}
+        }
+      }
+    },
+    "/projects/{id}": {
+      "get": {
+        "operationId": "getProject",
+        "tags": ["Projects"],
+        "summary": "Get a project",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {"description": "The result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Project"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "patch": {
+        "operationId": "updateProject",
+        "tags": ["Projects"],
+        "summary": "Change a project",
+        "description": "Owner only. The result is null when you gave the project away and can no longer see it.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProjectUpdate"}}}},
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {"application/json": {"schema": {"oneOf": [{"$ref": "#/components/schemas/Project"}, {"type": "null"}]}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteProject",
+        "tags": ["Projects"],
+        "summary": "Delete a project and everything in it",
+        "description": "Owner only. This cannot be undone.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/members": {
+      "get": {
+        "operationId": "listMembers",
+        "tags": ["Projects"],
+        "summary": "List the people a project is shared with",
+        "description": "Without the owner. Only exists when sign-in is on; otherwise 404.",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Member"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/items": {
+      "get": {
+        "operationId": "listItems",
+        "tags": ["Items"],
+        "summary": "List the items of a project in backlog order",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/Limit"},
+          {"$ref": "#/components/parameters/Offset"}
+        ],
+        "responses": {
+          "200": {"description": "The result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ItemPage"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "post": {
+        "operationId": "createItem",
+        "tags": ["Items"],
+        "summary": "Create an item at the bottom of the backlog",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ItemCreate"}}}},
+        "responses": {
+          "201": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/items/{id}": {
+      "get": {
+        "operationId": "getItem",
+        "tags": ["Items"],
+        "summary": "Get an item",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {"description": "The result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "patch": {
+        "operationId": "updateItem",
+        "tags": ["Items"],
+        "summary": "Change an item",
+        "description": "Only the given fields change.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ItemUpdate"}}}},
+        "responses": {
+          "200": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteItem",
+        "tags": ["Items"],
+        "summary": "Delete an item",
+        "description": "The tasks of a deleted story are kept, without a story.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/rank": {
+      "put": {
+        "operationId": "rankItems",
+        "tags": ["Items"],
+        "summary": "Change the order of the backlog",
+        "description": "Items that are not listed keep their order, after the listed ones.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {"itemIds": {"type": "array", "items": {"type": "integer"}, "maxItems": 100000}},
+                "required": ["itemIds"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/items/{itemId}/activity": {
+      "get": {
+        "operationId": "listItemActivity",
+        "tags": ["Items"],
+        "summary": "List the changes of an item",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Event"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "searchItems",
+        "tags": ["Items"],
+        "summary": "Find items in every project you can see",
+        "description": "An item with exactly the key comes first; archived projects and done items come last.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words that must all be in the key, title, description or acceptance criteria.",
+            "schema": {"type": "string", "maxLength": 200}
+          },
+          {"name": "label", "in": "query", "description": "A whole label name.", "schema": {"type": "string", "maxLength": 100}},
+          {"name": "status", "in": "query", "description": "A whole status name.", "schema": {"type": "string", "maxLength": 100}},
+          {"name": "assignee", "in": "query", "description": "A whole name.", "schema": {"type": "string", "maxLength": 100}},
+          {"$ref": "#/components/parameters/Limit"},
+          {"$ref": "#/components/parameters/Offset"}
+        ],
+        "responses": {
+          "200": {"description": "The result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SearchPage"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/projects/{id}/items/{itemId}/comments": {
+      "get": {
+        "operationId": "listComments",
+        "tags": ["Comments"],
+        "summary": "List the comments of an item",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Comment"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "post": {
+        "operationId": "createComment",
+        "tags": ["Comments"],
+        "summary": "Add a comment",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CommentInput"}}}},
+        "responses": {
+          "201": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Comment"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/items/{itemId}/comments/{commentId}": {
+      "patch": {
+        "operationId": "updateComment",
+        "tags": ["Comments"],
+        "summary": "Change your own comment",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "commentId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CommentInput"}}}},
+        "responses": {
+          "200": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Comment"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteComment",
+        "tags": ["Comments"],
+        "summary": "Delete a comment",
+        "description": "Only the author or the project owner.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "commentId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/dependencies": {
+      "get": {
+        "operationId": "listDependencies",
+        "tags": ["Dependencies"],
+        "summary": "List which items block each other",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Dependency"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/items/{id}/dependencies": {
+      "post": {
+        "operationId": "addDependency",
+        "tags": ["Dependencies"],
+        "summary": "Say that another item blocks this one",
+        "description": "Both items must be in the same project. Items cannot block each other in a circle.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"type": "object", "properties": {"blockerId": {"type": "integer"}}, "required": ["blockerId"]}}
+          }
+        },
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/items/{id}/dependencies/{blockerId}": {
+      "delete": {
+        "operationId": "removeDependency",
+        "tags": ["Dependencies"],
+        "summary": "Remove a blocker",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "blockerId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/epics": {
+      "get": {
+        "operationId": "listEpics",
+        "tags": ["Epics"],
+        "summary": "List the epics of a project",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Epic"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "post": {
+        "operationId": "createEpic",
+        "tags": ["Epics"],
+        "summary": "Create an epic",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EpicCreate"}}}},
+        "responses": {
+          "201": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Epic"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/epics/{id}": {
+      "patch": {
+        "operationId": "updateEpic",
+        "tags": ["Epics"],
+        "summary": "Change an epic",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EpicUpdate"}}}},
+        "responses": {
+          "200": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Epic"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteEpic",
+        "tags": ["Epics"],
+        "summary": "Delete an epic",
+        "description": "Its items are kept without an epic.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/releases": {
+      "get": {
+        "operationId": "listReleases",
+        "tags": ["Releases"],
+        "summary": "List the sprints and releases of a project",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Release"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "post": {
+        "operationId": "createRelease",
+        "tags": ["Releases"],
+        "summary": "Create a sprint or release",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReleaseCreate"}}}},
+        "responses": {
+          "201": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Release"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/releases/{id}": {
+      "patch": {
+        "operationId": "updateRelease",
+        "tags": ["Releases"],
+        "summary": "Change a sprint or release",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReleaseUpdate"}}}},
+        "responses": {
+          "200": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Release"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteRelease",
+        "tags": ["Releases"],
+        "summary": "Delete a sprint or release",
+        "description": "Its items go back to the backlog.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/releases/{releaseId}/start": {
+      "post": {
+        "operationId": "startRelease",
+        "tags": ["Releases"],
+        "summary": "Start a planned sprint",
+        "description": "Only one sprint of a project can be active.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "releaseId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "200": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Release"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/releases/{releaseId}/complete": {
+      "post": {
+        "operationId": "completeRelease",
+        "tags": ["Releases"],
+        "summary": "Complete the active sprint",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "releaseId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "moveTo": {"type": ["integer", "null"], "description": "The planned release its open items go to; null for the backlog."}
+                },
+                "required": ["moveTo"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"moved": {"type": "integer", "description": "How many open items were moved."}},
+                  "required": ["moved"]
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/releases/{releaseId}/history": {
+      "get": {
+        "operationId": "listReleaseHistory",
+        "tags": ["Releases"],
+        "summary": "List the changes behind the burndown chart",
+        "description": "The changes of every item that is or ever was in this release.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "releaseId", "in": "path", "required": true, "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Event"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/statuses": {
+      "get": {
+        "operationId": "listStatuses",
+        "tags": ["Statuses"],
+        "summary": "List the statuses of a project in workflow order",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Status"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "post": {
+        "operationId": "createStatus",
+        "tags": ["Statuses"],
+        "summary": "Add a status",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/StatusCreate"}}}},
+        "responses": {
+          "201": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Status"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/statuses/order": {
+      "put": {
+        "operationId": "orderStatuses",
+        "tags": ["Statuses"],
+        "summary": "Change the order of the statuses",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "maxItems": 1000,
+                    "description": "Every status of the project, once."
+                  }
+                },
+                "required": ["ids"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/statuses/{statusId}": {
+      "patch": {
+        "operationId": "updateStatus",
+        "tags": ["Statuses"],
+        "summary": "Change a status",
+        "description": "Every category keeps at least one status.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "statusId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/StatusUpdate"}}}},
+        "responses": {
+          "200": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Status"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteStatus",
+        "tags": ["Statuses"],
+        "summary": "Delete a status",
+        "description": "Every category keeps at least one status.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "statusId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {
+            "name": "moveTo",
+            "in": "query",
+            "description": "The status its items go to. Required when it has items.",
+            "schema": {"type": "integer"}
+          },
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/labels": {
+      "get": {
+        "operationId": "listLabels",
+        "tags": ["Labels"],
+        "summary": "List the labels of a project",
+        "description": "New labels are made by using them on an item.",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Label"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/labels/{labelId}": {
+      "patch": {
+        "operationId": "renameLabel",
+        "tags": ["Labels"],
+        "summary": "Rename a label",
+        "description": "Using the name of another label merges the two.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "labelId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 30}},
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteLabel",
+        "tags": ["Labels"],
+        "summary": "Delete a label and take it off its items",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "labelId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "accessToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A token has the project permissions of its owner. A read-only token can only use GET."
+      }
+    },
+    "parameters": {
+      "AppHeader": {
+        "name": "X-Requested-With",
+        "in": "header",
+        "required": true,
+        "description": "Needed on every request that changes something.",
+        "schema": {"type": "string", "const": "bm"}
+      },
+      "Limit": {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
+      "Offset": {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}}
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Something in the request is not right.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      },
+      "Unauthorized": {
+        "description": "Sign-in is on and the token is missing, wrong, expired or revoked.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      },
+      "Forbidden": {
+        "description": "You may not do this, the token is read-only, or the X-Requested-With header is missing.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      },
+      "NotFound": {
+        "description": "It does not exist, or you cannot see it.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      },
+      "Conflict": {
+        "description": "The key is already used by another project.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {"error": {"type": "string", "description": "What went wrong, in words."}},
+        "required": ["error"]
+      },
+      "Project": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "key": {"type": "string", "description": "Starts the key of every item, for example WEB in WEB-12."},
+          "name": {"type": "string"},
+          "description": {"type": "string"},
+          "ownerId": {"type": "integer"},
+          "ownerName": {"type": "string"},
+          "archived": {"type": "boolean"},
+          "createdAt": {"type": "string", "format": "date-time"},
+          "access": {"type": "string", "enum": ["owner", "editor", "viewer"], "description": "What you may do in this project."},
+          "itemCount": {"type": "integer"},
+          "openCount": {"type": "integer", "description": "Items that are not done."}
+        },
+        "required": ["id", "key", "name", "description", "ownerId", "ownerName", "archived", "createdAt", "access", "itemCount", "openCount"]
+      },
+      "ProjectCreate": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 100},
+          "key": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9]{1,5}$",
+            "description": "2 to 6 letters or numbers, starting with a letter. Saved in capitals. Cannot be changed later."
+          },
+          "description": {"type": "string", "maxLength": 2000}
+        },
+        "required": ["name", "key"]
+      },
+      "ProjectUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 100},
+          "description": {"type": "string", "maxLength": 2000},
+          "archived": {"type": "boolean"},
+          "ownerId": {"type": "integer", "description": "The new owner: an active manager or administrator."}
+        }
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "projectId": {"type": "integer"},
+          "number": {"type": "integer", "description": "The number in the item's key, for example 12 in WEB-12."},
+          "epicId": {"type": ["integer", "null"]},
+          "releaseId": {"type": ["integer", "null"]},
+          "storyId": {"type": ["integer", "null"], "description": "The story this task or bug belongs to. Always null for a story."},
+          "type": {"type": "string", "enum": ["story", "task", "bug"]},
+          "title": {"type": "string"},
+          "description": {"type": "string"},
+          "acceptanceCriteria": {"type": "string"},
+          "statusId": {"type": "integer"},
+          "category": {"type": "string", "enum": ["todo", "in_progress", "done"], "description": "The category of the item's status."},
+          "moscow": {"type": ["string", "null"], "enum": ["must", "should", "could", "wont", null]},
+          "urgency": {
+            "type": ["string", "null"],
+            "enum": ["wait", "soon", "now", null],
+            "description": "Chosen by hand. A due date can raise it in the app."
+          },
+          "dueDate": {"type": ["string", "null"], "format": "date"},
+          "effort": {"type": ["number", "null"], "description": "Points. The app shows them as a T-shirt size."},
+          "rank": {"type": "integer", "description": "Place in the backlog, lowest first."},
+          "assigneeId": {"type": ["integer", "null"], "description": "Only set when sign-in is on."},
+          "assigneeName": {"type": ["string", "null"]},
+          "labelIds": {"type": "array", "items": {"type": "integer"}, "description": "Ordered by label name."},
+          "doneAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the item last became done; null when it is not done."
+          },
+          "commentCount": {"type": "integer"},
+          "createdAt": {"type": "string", "format": "date-time"},
+          "updatedAt": {"type": "string", "format": "date-time"}
+        },
+        "required": [
+          "id",
+          "projectId",
+          "number",
+          "epicId",
+          "releaseId",
+          "storyId",
+          "type",
+          "title",
+          "description",
+          "acceptanceCriteria",
+          "statusId",
+          "category",
+          "moscow",
+          "urgency",
+          "dueDate",
+          "effort",
+          "rank",
+          "assigneeId",
+          "assigneeName",
+          "labelIds",
+          "doneAt",
+          "commentCount",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ItemCreate": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string", "minLength": 1, "maxLength": 200},
+          "type": {
+            "type": "string",
+            "enum": ["story", "task", "bug"],
+            "description": "A new item is a story, or a task when storyId is given."
+          },
+          "statusId": {
+            "type": "integer",
+            "description": "The project's first status when left out of a new item. A story with tasks takes its status from them, so it cannot be set there."
+          },
+          "description": {"type": "string", "maxLength": 20000},
+          "acceptanceCriteria": {"type": "string", "maxLength": 20000},
+          "epicId": {"type": ["integer", "null"]},
+          "releaseId": {"type": ["integer", "null"]},
+          "storyId": {"type": ["integer", "null"], "description": "A story in the same project. Not allowed on a story."},
+          "moscow": {"type": ["string", "null"], "enum": ["must", "should", "could", "wont", null]},
+          "urgency": {"type": ["string", "null"], "enum": ["wait", "soon", "now", null]},
+          "dueDate": {"type": ["string", "null"], "format": "date"},
+          "effort": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000, "description": "Points."},
+          "assigneeId": {
+            "type": ["integer", "null"],
+            "description": "With sign-in on: someone with access to the project. Refused with sign-in off."
+          },
+          "assigneeName": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "With sign-in off: any name. Ignored with sign-in on."
+          },
+          "labels": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 30},
+            "maxItems": 10,
+            "description": "Label names. Replaces all labels of the item; new names become new labels."
+          }
+        },
+        "required": ["title"]
+      },
+      "ItemUpdate": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string", "minLength": 1, "maxLength": 200},
+          "type": {
+            "type": "string",
+            "enum": ["story", "task", "bug"],
+            "description": "A new item is a story, or a task when storyId is given."
+          },
+          "statusId": {
+            "type": "integer",
+            "description": "The project's first status when left out of a new item. A story with tasks takes its status from them, so it cannot be set there."
+          },
+          "description": {"type": "string", "maxLength": 20000},
+          "acceptanceCriteria": {"type": "string", "maxLength": 20000},
+          "epicId": {"type": ["integer", "null"]},
+          "releaseId": {"type": ["integer", "null"]},
+          "storyId": {"type": ["integer", "null"], "description": "A story in the same project. Not allowed on a story."},
+          "moscow": {"type": ["string", "null"], "enum": ["must", "should", "could", "wont", null]},
+          "urgency": {"type": ["string", "null"], "enum": ["wait", "soon", "now", null]},
+          "dueDate": {"type": ["string", "null"], "format": "date"},
+          "effort": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000, "description": "Points."},
+          "assigneeId": {
+            "type": ["integer", "null"],
+            "description": "With sign-in on: someone with access to the project. Refused with sign-in off."
+          },
+          "assigneeName": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "With sign-in off: any name. Ignored with sign-in on."
+          },
+          "labels": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 30},
+            "maxItems": 10,
+            "description": "Label names. Replaces all labels of the item; new names become new labels."
+          }
+        }
+      },
+      "ItemPage": {
+        "type": "object",
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/Item"}},
+          "total": {"type": "integer", "description": "All results, not only this page."},
+          "limit": {"type": "integer"},
+          "offset": {"type": "integer"}
+        },
+        "required": ["items", "total", "limit", "offset"]
+      },
+      "SearchResult": {
+        "allOf": [
+          {"$ref": "#/components/schemas/Item"},
+          {
+            "type": "object",
+            "properties": {
+              "key": {"type": "string", "description": "For example WEB-12."},
+              "projectName": {"type": "string"},
+              "projectArchived": {"type": "boolean"},
+              "statusName": {"type": "string"},
+              "labels": {"type": "array", "items": {"type": "string"}, "description": "In the same order as labelIds."}
+            },
+            "required": ["key", "projectName", "projectArchived", "statusName", "labels"]
+          }
+        ]
+      },
+      "SearchPage": {
+        "type": "object",
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/SearchResult"}},
+          "total": {"type": "integer", "description": "All results, not only this page."},
+          "limit": {"type": "integer"},
+          "offset": {"type": "integer"}
+        },
+        "required": ["items", "total", "limit", "offset"]
+      },
+      "Epic": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "projectId": {"type": "integer"},
+          "title": {"type": "string"},
+          "description": {"type": "string"},
+          "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+          "done": {"type": "boolean"}
+        },
+        "required": ["id", "projectId", "title", "description", "color", "done"]
+      },
+      "EpicCreate": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string", "minLength": 1, "maxLength": 200},
+          "description": {"type": "string", "maxLength": 20000},
+          "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+          "done": {"type": "boolean"}
+        },
+        "required": ["title"]
+      },
+      "EpicUpdate": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string", "minLength": 1, "maxLength": 200},
+          "description": {"type": "string", "maxLength": 20000},
+          "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+          "done": {"type": "boolean"}
+        }
+      },
+      "Release": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "projectId": {"type": "integer"},
+          "name": {"type": "string"},
+          "startDate": {"type": ["string", "null"], "format": "date"},
+          "endDate": {"type": ["string", "null"], "format": "date"},
+          "capacity": {"type": ["number", "null"], "description": "Points."},
+          "status": {"type": "string", "enum": ["planned", "active", "done"]}
+        },
+        "required": ["id", "projectId", "name", "startDate", "endDate", "capacity", "status"],
+        "description": "A sprint or release."
+      },
+      "ReleaseCreate": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 100},
+          "startDate": {"type": ["string", "null"], "format": "date"},
+          "endDate": {"type": ["string", "null"], "format": "date"},
+          "capacity": {"type": ["number", "null"], "minimum": 0, "maximum": 100000, "description": "Points."},
+          "status": {"type": "string", "enum": ["planned", "active", "done"], "description": "Only one release of a project can be active."}
+        },
+        "required": ["name"]
+      },
+      "ReleaseUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 100},
+          "startDate": {"type": ["string", "null"], "format": "date"},
+          "endDate": {"type": ["string", "null"], "format": "date"},
+          "capacity": {"type": ["number", "null"], "minimum": 0, "maximum": 100000, "description": "Points."},
+          "status": {"type": "string", "enum": ["planned", "active", "done"], "description": "Only one release of a project can be active."}
+        }
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "projectId": {"type": "integer"},
+          "name": {"type": "string"},
+          "category": {"type": "string", "enum": ["todo", "in_progress", "done"]},
+          "position": {"type": "integer", "description": "Place in the workflow, lowest first."}
+        },
+        "required": ["id", "projectId", "name", "category", "position"]
+      },
+      "StatusCreate": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 30},
+          "category": {"type": "string", "enum": ["todo", "in_progress", "done"]}
+        },
+        "required": ["name", "category"]
+      },
+      "StatusUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 30},
+          "category": {"type": "string", "enum": ["todo", "in_progress", "done"]}
+        }
+      },
+      "Label": {
+        "type": "object",
+        "properties": {"id": {"type": "integer"}, "projectId": {"type": "integer"}, "name": {"type": "string"}},
+        "required": ["id", "projectId", "name"]
+      },
+      "Member": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "description": "The id of the person."},
+          "username": {"type": "string"},
+          "displayName": {"type": "string"},
+          "role": {"type": "string", "enum": ["editor", "viewer"]}
+        },
+        "required": ["id", "username", "displayName", "role"]
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "itemId": {"type": "integer"},
+          "userId": {"type": ["integer", "null"]},
+          "userName": {"type": ["string", "null"]},
+          "body": {"type": "string"},
+          "createdAt": {"type": "string", "format": "date-time"},
+          "editedAt": {"type": ["string", "null"], "format": "date-time", "description": "Set when the author edits it."}
+        },
+        "required": ["id", "itemId", "userId", "userName", "body", "createdAt", "editedAt"]
+      },
+      "CommentInput": {"type": "object", "properties": {"body": {"type": "string", "minLength": 1, "maxLength": 5000}}, "required": ["body"]},
+      "Event": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "itemId": {"type": "integer"},
+          "userId": {"type": ["integer", "null"]},
+          "userName": {"type": ["string", "null"]},
+          "at": {"type": "string", "format": "date-time"},
+          "field": {"type": "string", "enum": ["created", "status", "assignee", "release", "moscow", "size", "title", "story"]},
+          "oldValue": {"oneOf": [{"$ref": "#/components/schemas/EventValue"}, {"type": "null"}]},
+          "newValue": {"oneOf": [{"$ref": "#/components/schemas/EventValue"}, {"type": "null"}]}
+        },
+        "required": ["id", "itemId", "userId", "userName", "at", "field", "oldValue", "newValue"],
+        "description": "One recorded change of an item. A null value means none."
+      },
+      "EventValue": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "text": {"type": "string"},
+          "category": {"type": "string", "enum": ["todo", "in_progress", "done"], "description": "Status values only."},
+          "points": {"type": "number", "description": "Size values only."}
+        },
+        "required": ["text"],
+        "description": "A value as it was at the time."
+      },
+      "Dependency": {
+        "type": "object",
+        "properties": {"blockerId": {"type": "integer", "description": "The item that has to be done first."}, "blockedId": {"type": "integer"}},
+        "required": ["blockerId", "blockedId"]
+      }
+    }
+  }
+}

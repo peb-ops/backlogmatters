@@ -2,7 +2,8 @@ export type Role = 'admin' | 'manager' | 'viewer';
 export type Access = 'owner' | 'editor' | 'viewer';
 export type MemberRole = 'editor' | 'viewer';
 export type ItemType = 'story' | 'task' | 'bug';
-export type ItemStatus = 'new' | 'ready' | 'in_progress' | 'done';
+/** Every project status belongs to one category; app logic only ever looks at the category. */
+export type StatusCategory = 'todo' | 'in_progress' | 'done';
 export type ReleaseStatus = 'planned' | 'active' | 'done';
 /** MoSCoW category: must have, should have, could have, won't have (this time). */
 export type Moscow = 'must' | 'should' | 'could' | 'wont';
@@ -32,6 +33,16 @@ export interface UserSummary {
   id: number;
   username: string;
   displayName: string;
+}
+
+/** An access token as listed; the token itself is only in the response that creates it. */
+export interface AccessToken {
+  id: number;
+  name: string;
+  readOnly: boolean;
+  createdAt: string;
+  /** Null when it does not expire. */
+  expiresAt: string | null;
 }
 
 export interface AuthState {
@@ -78,17 +89,29 @@ export interface Release {
   status: ReleaseStatus;
 }
 
+export interface Status {
+  id: number;
+  projectId: number;
+  name: string;
+  category: StatusCategory;
+  position: number;
+}
+
 export interface Item {
   id: number;
   projectId: number;
   number: number;
   epicId: number | null;
   releaseId: number | null;
+  /** The story this task or bug belongs to; always null for a story. A story with tasks takes its status from them. */
+  storyId: number | null;
   type: ItemType;
   title: string;
   description: string;
   acceptanceCriteria: string;
-  status: ItemStatus;
+  statusId: number;
+  /** Read-only: the category of the item's status. */
+  category: StatusCategory;
   moscow: Moscow | null;
   /** Urgency chosen by hand. The due date can raise it; see effectiveUrgency. */
   urgency: Urgency | null;
@@ -96,8 +119,52 @@ export interface Item {
   /** Points. Chosen in the app as a T-shirt size; see SIZES. */
   effort: number | null;
   rank: number;
+  /** Set only when accounts are on. */
+  assigneeId: number | null;
+  /** The assignee's display name (accounts on) or the typed name (accounts off). */
+  assigneeName: string | null;
+  /** Ordered by label name. */
+  labelIds: number[];
+  /** When the item last became done; null unless its status is in the done category. */
+  doneAt: string | null;
+  commentCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export type EventField = 'created' | 'status' | 'assignee' | 'release' | 'moscow' | 'size' | 'title' | 'story';
+
+/** A value as it was when recorded, so it still reads right after the status or release is renamed or deleted. */
+export interface EventValue {
+  id?: number;
+  text: string;
+  /** Status values only. */
+  category?: StatusCategory;
+  /** Size values only. */
+  points?: number;
+}
+
+/** One recorded change. A null value means "none" (unassigned, no release, ...). Created events carry the first status. */
+export interface ItemEvent {
+  id: number;
+  itemId: number;
+  userId: number | null;
+  userName: string | null;
+  at: string;
+  field: EventField;
+  oldValue: EventValue | null;
+  newValue: EventValue | null;
+}
+
+export interface Comment {
+  id: number;
+  itemId: number;
+  userId: number | null;
+  userName: string | null;
+  body: string;
+  createdAt: string;
+  /** Set when the author edits it. */
+  editedAt: string | null;
 }
 
 export interface Dependency {
@@ -111,14 +178,82 @@ export interface Issue {
   detail: string;
 }
 
+export type BoardKind = 'scrum' | 'kanban';
+export interface Label {
+  id: number;
+  projectId: number;
+  name: string;
+}
+
+
+/** Saved board filter: AND across fields, OR within a field; a missing or empty field matches everything. */
+export interface BoardFilter {
+  types?: ItemType[];
+  epicIds?: (number | null)[];
+  assignees?: (string | null)[];
+  labelIds?: number[];
+  moscow?: (Moscow | null)[];
+}
+
+export interface BoardColumn {
+  id: number;
+  name: string;
+  position: number;
+  wipLimit: number | null;
+  /** In status position order. */
+  statusIds: number[];
+}
+
+/** A board configuration. Named so to avoid clashing with `Board`, the project payload. */
+export interface BoardDef {
+  id: number;
+  projectId: number;
+  name: string;
+  kind: BoardKind;
+  position: number;
+  columns: BoardColumn[];
+  filter: BoardFilter;
+  clearedAt: string | null;
+}
+
 export interface Board {
   project: Project;
   epics: Epic[];
   releases: Release[];
+  statuses: Status[];
+  /** Ordered by position. */
+  boards: BoardDef[];
+  /** Sorted by name. */
+  labels: Label[];
   items: Item[];
   dependencies: Dependency[];
   members: Member[];
   issues: Issue[];
+}
+
+/** An item found by search, with the names a reader needs outside its project. */
+export interface SearchResult extends Item {
+  /** For example WEB-12. */
+  key: string;
+  projectName: string;
+  projectArchived: boolean;
+  statusName: string;
+  /** In the same order as `labelIds`. */
+  labels: string[];
+}
+
+export interface SearchPage {
+  items: SearchResult[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Names to filter a search by, from the projects the user can see. */
+export interface SearchOptions {
+  labels: string[];
+  statuses: string[];
+  assignees: string[];
 }
 
 export interface ImportResult {

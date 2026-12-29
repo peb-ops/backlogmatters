@@ -18,6 +18,8 @@ const config = {
   // Feature flag: sign-in, user management and the administration page. Off unless BM_ACCOUNTS=1.
   accounts: process.env.BM_ACCOUNTS === '1',
   openBrowser: process.env.BM_OPEN_BROWSER === '1',
+  // Set only by compose.yaml: a container must listen on all its addresses, and Docker publishes the port to this PC only.
+  localContainer: process.env.BM_LOCAL_CONTAINER === '1',
 };
 
 function openBrowser(url: string): void {
@@ -49,6 +51,7 @@ async function resetAdmin(store: Store): Promise<void> {
     store.setPassword(user.id, hashPassword(password));
     store.updateUser(user.id, { disabled: false });
     store.deleteUserSessions(user.id);
+    store.deleteUserTokens(user.id);
     console.log(`Password updated. Sign in as ${user.username} with the new password.`);
   } finally {
     rl.close();
@@ -65,7 +68,7 @@ async function main(): Promise<void> {
   }
 
   // Without sign-in, anyone who can reach the port has full access, so only this PC may connect.
-  if (!config.accounts && !['127.0.0.1', '::1', 'localhost'].includes(config.host)) {
+  if (!config.accounts && !config.localContainer && !['127.0.0.1', '::1', 'localhost'].includes(config.host)) {
     console.error(`Refusing to start: BM_HOST is ${config.host} but sign-in is switched off.`);
     console.error('Set BM_ACCOUNTS=1 to turn sign-in on before making BacklogMatters reachable from other computers.');
     process.exit(1);

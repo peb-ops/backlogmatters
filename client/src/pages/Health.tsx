@@ -18,7 +18,7 @@ const HELP: Record<IssueKind, string> = {
 export function Health({ ctx }: { ctx: ProjectCtx }) {
   const { board } = ctx;
   const kinds = (Object.keys(ISSUE_LABEL) as IssueKind[]).filter((k) => board.issues.some((i) => i.kind === k));
-  const open = board.items.filter((i) => i.status !== 'done').length;
+  const open = board.items.filter((i) => i.category !== 'done').length;
 
   if (kinds.length === 0)
     return <p className="empty">{open ? `All ${open} open items are in good shape.` : 'There are no open items to check.'}</p>;

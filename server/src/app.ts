@@ -53,7 +53,12 @@ export function createApp(store: Store, options: AppOptions = {}) {
   api.use(loadUser(store, accounts));
   authRoutes(api, store, accounts);
   backupRoute(api, store, accounts);
-  projectRoutes(api, store, accounts);
+  const v1 = express.Router();
+  const internal = express.Router();
+  projectRoutes(v1, internal, store, accounts);
+  api.use('/v1', v1);
+  // After /v1, so an unknown v1 path is a 404 instead of reaching the app-only routes.
+  api.use(v1, internal);
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found')));
   app.use('/api', api);
 

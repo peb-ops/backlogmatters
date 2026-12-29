@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { AuthState, User } from '../../shared/types';
 import { api, type Outdated } from './api';
 import { Admin } from './pages/Admin';
 import { Account, Login, Setup } from './pages/Auth';
 import { ProjectPage } from './pages/Project';
 import { Projects } from './pages/Projects';
+import { Search } from './pages/Search';
 
 function useRoute(): string[] {
   const [hash, setHash] = useState(location.hash);
@@ -65,7 +66,8 @@ export function App() {
 
 /** `accounts` is the feature flag for sign-in and administration; when off, none of that is shown. */
 function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean; onSignedOut: () => void }) {
-  const [page, id, tab] = useRoute();
+  const [route, id, tab, item] = useRoute();
+  const [page, query = ''] = route.split('?');
   // Go back to the project list so the next person to sign in does not land on this user's page.
   const signOut = () =>
     api('POST', '/auth/logout').then(() => {
@@ -74,7 +76,8 @@ function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean;
     });
 
   let content = <Projects user={user} accounts={accounts} />;
-  if (page === 'p' && Number(id)) content = <ProjectPage key={id} id={Number(id)} tab={tab || 'backlog'} user={user} accounts={accounts} />;
+  if (page === 'p' && Number(id)) content = <ProjectPage key={id} id={Number(id)} tab={tab || 'backlog'} itemId={Number(item) || null} user={user} accounts={accounts} />;
+  else if (page === 'search') content = <Search query={query} />;
   else if (accounts && page === 'admin' && user.role === 'admin') content = <Admin user={user} />;
   else if (accounts && page === 'account') content = <Account user={user} />;
 
@@ -86,6 +89,7 @@ function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean;
         </a>
         <a href="#/">Projects</a>
         {accounts && user.role === 'admin' && <a href="#/admin">Administration</a>}
+        <SearchBox key={query} query={query} />
         <span className="spacer" />
         {accounts && (
           <>
@@ -98,5 +102,20 @@ function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean;
       </nav>
       <main>{content}</main>
     </>
+  );
+}
+
+/** Searches every project. On the results page it keeps the chosen filters. */
+function SearchBox({ query }: { query: string }) {
+  const params = new URLSearchParams(query);
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    params.set('q', String(new FormData(e.currentTarget).get('q')).trim());
+    location.hash = `#/search?${params}`;
+  };
+  return (
+    <form role="search" onSubmit={submit}>
+      <input type="search" name="q" maxLength={200} placeholder="Search all projects" aria-label="Search all projects" defaultValue={params.get('q') ?? ''} />
+    </form>
   );
 }
