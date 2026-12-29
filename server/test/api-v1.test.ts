@@ -22,6 +22,7 @@ const FIELDS = {
   status: ['id', 'projectId', 'name', 'category', 'position'],
   label: ['id', 'projectId', 'name'],
   comment: ['id', 'itemId', 'userId', 'userName', 'body', 'createdAt', 'editedAt'],
+  attachment: ['id', 'itemId', 'userId', 'userName', 'name', 'size', 'createdAt'],
   event: ['id', 'itemId', 'userId', 'userName', 'at', 'field', 'oldValue', 'newValue'],
   dependency: ['blockerId', 'blockedId'],
   member: ['id', 'username', 'displayName', 'role'],
@@ -58,11 +59,14 @@ afterAll(() => servers.forEach((s) => s.close()));
 
 describe('v1 without sign-in', () => {
   let call: Awaited<ReturnType<Awaited<ReturnType<typeof start>>['client']>>;
+  let store: Store;
   let p: string;
   let ids: number[];
 
   beforeAll(async () => {
-    call = (await start(false)).client();
+    const app = await start(false);
+    store = app.store;
+    call = app.client();
     const made = await call('POST', '/v1/projects', { name: 'Public', key: 'PUB' });
     expect(made.status).toBe(201);
     p = `/v1/projects/${made.data.id}`;
@@ -77,6 +81,7 @@ describe('v1 without sign-in', () => {
     contract('release', release);
     contract('comment', (await call('POST', `/v1/projects/${epic.projectId}/items/${ids[0]}/comments`, { body: 'Hi' })).data);
     expect((await call('POST', `/v1/items/${ids[1]}/dependencies`, { blockerId: ids[0] })).status).toBe(204);
+    store.createAttachment(ids[0], 1, 'notes.txt', Buffer.from('Hi'));
 
     contract('project', (await call('GET', '/v1/projects')).data[0]);
     contract('project', (await call('GET', p)).data);
@@ -88,6 +93,7 @@ describe('v1 without sign-in', () => {
     contract('label', (await call('GET', `${p}/labels`)).data[0]);
     contract('dependency', (await call('GET', `${p}/dependencies`)).data[0]);
     contract('comment', (await call('GET', `${p}/items/${ids[0]}/comments`)).data[0]);
+    contract('attachment', (await call('GET', `${p}/items/${ids[0]}/attachments`)).data[0]);
     contract('event', (await call('GET', `${p}/items/${ids[0]}/activity`)).data[0]);
   });
 

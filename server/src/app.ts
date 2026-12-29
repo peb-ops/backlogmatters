@@ -75,8 +75,8 @@ export function createApp(store: Store, options: AppOptions = {}) {
       const field = issue.path.join('.');
       return void res.status(400).json({ error: field ? `${field}: ${issue.message}` : issue.message });
     }
-    if (err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large')
-      return void res.status(err.status).json({ error: 'The request could not be read' });
+    if (err?.type === 'entity.too.large') return void res.status(413).json({ error: 'This is too large. The limit is 10 MB' });
+    if (err?.type === 'entity.parse.failed') return void res.status(err.status).json({ error: 'The request could not be read' });
     console.error(err);
     res.status(500).json({ error: 'Something went wrong on the server' });
   };

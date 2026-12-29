@@ -108,8 +108,8 @@ and caches it in `.cache/`.
 
 ## API
 
-Scripts and other programs can use `http://localhost:4780/api/v1`: projects, items, comments, epics, releases, statuses, labels and
-dependencies. Fields in v1 responses are not renamed or removed. Other paths under `/api` belong to the app itself and can change.
+Scripts and other programs can use `http://localhost:4780/api/v1`: projects, items, comments, attachments, epics, releases, statuses,
+labels and dependencies. Fields in v1 responses are not renamed or removed. Other paths under `/api` belong to the app itself and can change.
 
 `docs/openapi.json` describes every request and response. Tools such as Postman can open it.
 

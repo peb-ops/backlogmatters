@@ -167,6 +167,18 @@ export interface Comment {
   editedAt: string | null;
 }
 
+/** A file on an item, without its content. */
+export interface Attachment {
+  id: number;
+  itemId: number;
+  userId: number | null;
+  userName: string | null;
+  name: string;
+  /** In bytes. */
+  size: number;
+  createdAt: string;
+}
+
 export interface Dependency {
   blockerId: number;
   blockedId: number;

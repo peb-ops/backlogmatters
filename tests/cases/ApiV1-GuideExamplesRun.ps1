@@ -11,6 +11,7 @@ function Test-Guide([string]$mode) {
     . ([scriptblock]::Create($code)) | Out-Host
   }
   Assert ($task.category -eq 'done' -and $comment.body -eq 'Sent to everyone.') "$mode`: the task is done and has a comment"
+  Assert ($file.name -eq 'guide-invitation.txt' -and $file.size -gt 0) "$mode`: the file is added"
   Assert ($found.total -eq 1 -and $found.items[0].key -eq 'GUIDE-2') "$mode`: the search finds it"
   Assert ($items.Count -eq 3) "$mode`: all items are read"
   Assert ($result.moved -eq 1) "$mode`: the sprint moved its open item"

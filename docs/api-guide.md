@@ -45,6 +45,23 @@ $comment = Send-Api Post "/projects/$($project.id)/items/$($task.id)/comments" @
 Save a list in a variable before you filter it, as above. Windows PowerShell passes a list straight from `Invoke-RestMethod` through
 the pipeline as one object.
 
+## Add a file to an item
+
+A file can be at most 10 MB. The request body is the file itself. Turn the progress bar off first: in Windows PowerShell it makes large
+uploads slow, and they can fail.
+
+```powershell
+$ProgressPreference = 'SilentlyContinue'
+$path = Join-Path ([IO.Path]::GetTempPath()) 'guide-invitation.txt'
+Set-Content $path 'You are invited!'
+$files = "$api/projects/$($project.id)/items/$($task.id)/attachments"
+$name = [uri]::EscapeDataString((Split-Path $path -Leaf))
+$file = Invoke-RestMethod "${files}?name=$name" -Method Post -Headers $headers -ContentType 'application/octet-stream' -InFile $path
+Invoke-WebRequest "$files/$($file.id)" -Headers $headers -OutFile $path -UseBasicParsing
+Get-Content $path
+Remove-Item $path
+```
+
 ## Find items
 
 `q` takes words that must all match, or an item key. `status`, `label` and `assignee` take a whole name.

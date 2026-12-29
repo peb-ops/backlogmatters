@@ -3,7 +3,7 @@
   "info": {
     "title": "BacklogMatters API",
     "version": "1",
-    "description": "Work with projects, items, comments, epics, releases, statuses, labels and dependencies. Published fields are not renamed or removed.\n\nWith sign-in on, send an access token from your account page. With sign-in off no token is needed."
+    "description": "Work with projects, items, comments, attachments, epics, releases, statuses, labels and dependencies. Published fields are not renamed or removed.\n\nWith sign-in on, send an access token from your account page. With sign-in off no token is needed."
   },
   "servers": [{"url": "http://localhost:4780/api/v1"}],
   "security": [{"accessToken": []}, {}],
@@ -327,6 +327,94 @@
           {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
           {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}},
           {"name": "commentId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "204": {"description": "Done. The response is empty."},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/projects/{id}/items/{itemId}/attachments": {
+      "get": {
+        "operationId": "listAttachments",
+        "tags": ["Attachments"],
+        "summary": "List the files of an item",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Attachment"}}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "post": {
+        "operationId": "addAttachment",
+        "tags": ["Attachments"],
+        "summary": "Add a file to an item",
+        "description": "The request body is the file itself, at most 10 MB.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The file name. Folders in front of it are dropped.",
+            "schema": {"type": "string", "minLength": 1, "maxLength": 200},
+            "required": true
+          },
+          {"$ref": "#/components/parameters/AppHeader"}
+        ],
+        "responses": {
+          "201": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Attachment"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "413": {"$ref": "#/components/responses/TooLarge"}
+        },
+        "requestBody": {
+          "required": true,
+          "content": {"application/octet-stream": {"schema": {"type": "string", "contentMediaType": "application/octet-stream"}}}
+        }
+      }
+    },
+    "/projects/{id}/items/{itemId}/attachments/{attachmentId}": {
+      "get": {
+        "operationId": "downloadAttachment",
+        "tags": ["Attachments"],
+        "summary": "Download a file",
+        "description": "Always sent as a download, never shown as a page.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "attachmentId", "in": "path", "required": true, "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {"application/octet-stream": {"schema": {"type": "string", "contentMediaType": "application/octet-stream"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "operationId": "deleteAttachment",
+        "tags": ["Attachments"],
+        "summary": "Delete a file",
+        "description": "This cannot be undone.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "attachmentId", "in": "path", "required": true, "schema": {"type": "integer"}},
           {"$ref": "#/components/parameters/AppHeader"}
         ],
         "responses": {
@@ -836,6 +924,10 @@
       "Conflict": {
         "description": "The key is already used by another project.",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      },
+      "TooLarge": {
+        "description": "The file is larger than 10 MB.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       }
     },
     "schemas": {
@@ -1182,6 +1274,20 @@
           "editedAt": {"type": ["string", "null"], "format": "date-time", "description": "Set when the author edits it."}
         },
         "required": ["id", "itemId", "userId", "userName", "body", "createdAt", "editedAt"]
+      },
+      "Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "itemId": {"type": "integer"},
+          "userId": {"type": ["integer", "null"]},
+          "userName": {"type": ["string", "null"], "description": "Who added it."},
+          "name": {"type": "string"},
+          "size": {"type": "integer", "description": "In bytes."},
+          "createdAt": {"type": "string", "format": "date-time"}
+        },
+        "required": ["id", "itemId", "userId", "userName", "name", "size", "createdAt"],
+        "description": "A file on an item, without its content."
       },
       "CommentInput": {"type": "object", "properties": {"body": {"type": "string", "minLength": 1, "maxLength": 5000}}, "required": ["body"]},
       "Event": {

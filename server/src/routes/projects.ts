@@ -1,4 +1,4 @@
-import type { Request, Router } from 'express';
+import express, { type Request, type Router } from 'express';
 import { z } from 'zod';
 import { wouldCreateCycle } from '../../../shared/logic';
 import type { Access, Item, Project, Status } from '../../../shared/types';
@@ -506,6 +506,50 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     const mine = comment.userId === req.user!.id && p.access !== 'viewer';
     if (!mine && p.access !== 'owner') throw new HttpError(403, 'Only the author or the project owner can delete a comment');
     store.deleteComment(comment.id);
+    res.status(204).end();
+  });
+
+  // ---- attachments ----
+
+  const fileName = z
+    .string()
+    .transform((name) => name.split(/[\\/]/).pop()!.trim())
+    .pipe(z.string().min(1, 'The file needs a name').max(200, 'Use at most 200 characters').regex(/^\P{Cc}+$/u, 'The file name has characters that are not allowed'));
+
+  function itemAttachment(req: Request, need?: Access) {
+    const { item } = projectItem(req, need);
+    const attachment = store.listAttachments(item.id).find((a) => a.id === param(req, 'attachmentId'));
+    if (!attachment) throw new HttpError(404, 'Not found');
+    return attachment;
+  }
+
+  r.get('/projects/:id/items/:itemId/attachments', (req, res) => res.json(store.listAttachments(projectItem(req).item.id)));
+
+  r.post(
+    '/projects/:id/items/:itemId/attachments',
+    // Before the file is read, so nobody can make the server take in files they may not add.
+    (req, _res, next) => {
+      projectItem(req, 'editor');
+      next();
+    },
+    express.raw({ type: 'application/octet-stream', limit: '10mb' }),
+    (req, res) => {
+      const { item } = projectItem(req, 'editor');
+      const { name } = z.object({ name: fileName }).parse(req.query);
+      if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'Send the file as the request body, with Content-Type application/octet-stream');
+      const id = store.createAttachment(item.id, req.user!.id, name, req.body);
+      res.status(201).json(store.listAttachments(item.id).find((a) => a.id === id));
+    },
+  );
+
+  r.get('/projects/:id/items/:itemId/attachments/:attachmentId', (req, res) => {
+    const { id, name } = itemAttachment(req);
+    // Always a download of no particular type, so an uploaded page or image never runs as part of the app.
+    res.attachment(name).type('application/octet-stream').send(store.attachmentData(id));
+  });
+
+  r.delete('/projects/:id/items/:itemId/attachments/:attachmentId', (req, res) => {
+    store.deleteAttachment(itemAttachment(req, 'editor').id);
     res.status(204).end();
   });
 

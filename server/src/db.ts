@@ -233,6 +233,18 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX access_tokens_user ON access_tokens(user_id);
   `,
+  // Files on items. In the database, so a backup is still one file. data is last, so lists do not read through it.
+  `
+  CREATE TABLE attachments (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    data BLOB NOT NULL
+  );
+  CREATE INDEX attachments_item ON attachments(item_id);
+  `,
 ];
 
 /** Brings the database up to `target` migrations. Tests pass a lower target to build an old database. */

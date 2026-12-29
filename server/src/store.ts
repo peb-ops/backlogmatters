@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { MOSCOW_LABEL, computeIssues, sizeOf, templateColumns, type ColumnInput } from '../../shared/logic';
 import type {
   AccessToken,
+  Attachment,
   Access,
   Board,
   BoardColumn,
@@ -717,6 +718,27 @@ export class Store {
 
   deleteComment(id: number): void {
     this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
+  }
+
+  listAttachments(itemId: number): Attachment[] {
+    return this.db
+      .prepare(
+        `SELECT a.id, a.item_id AS itemId, a.user_id AS userId, u.display_name AS userName, a.name, length(a.data) AS size, a.created_at AS createdAt
+         FROM attachments a LEFT JOIN users u ON u.id = a.user_id WHERE a.item_id = ? ORDER BY a.id`,
+      )
+      .all(itemId) as Attachment[];
+  }
+
+  createAttachment(itemId: number, userId: number, name: string, data: Buffer): number {
+    return this.insert('attachments', { itemId, userId, name, createdAt: now(), data });
+  }
+
+  attachmentData(id: number): Buffer {
+    return this.db.prepare('SELECT data FROM attachments WHERE id = ?').pluck().get(id) as Buffer;
+  }
+
+  deleteAttachment(id: number): void {
+    this.db.prepare('DELETE FROM attachments WHERE id = ?').run(id);
   }
 
   /** History for the burndown: of the items now in the release or ever moved in or out of it, and of the tasks those stories have or had. */
