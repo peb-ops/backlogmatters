@@ -1,6 +1,6 @@
 import express, { type Request, type Router } from 'express';
 import { z } from 'zod';
-import { wouldCreateCycle } from '../../../shared/logic';
+import { MAX_FILE_BYTES, wouldCreateCycle } from '../../../shared/logic';
 import type { Access, Item, Project, Status } from '../../../shared/types';
 import { HttpError, requireAccounts, requireUser } from '../auth';
 import type { ItemInput, Store } from '../store';
@@ -532,7 +532,7 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
       projectItem(req, 'editor');
       next();
     },
-    express.raw({ type: 'application/octet-stream', limit: '10mb' }),
+    express.raw({ type: 'application/octet-stream', limit: MAX_FILE_BYTES }),
     (req, res) => {
       const { item } = projectItem(req, 'editor');
       const { name } = z.object({ name: fileName }).parse(req.query);
@@ -545,7 +545,11 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
   r.get('/projects/:id/items/:itemId/attachments/:attachmentId', (req, res) => {
     const { id, name } = itemAttachment(req);
     // Always a download of no particular type, so an uploaded page or image never runs as part of the app.
-    res.attachment(name).type('application/octet-stream').send(store.attachmentData(id));
+    // Not res.attachment(): it sends letters such as é in an encoding that browsers have to guess.
+    const plain = name.replace(/[^ -~]|["\\%]/g, '_');
+    const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    res.set('Content-Disposition', `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`);
+    res.type('application/octet-stream').send(store.attachmentData(id));
   });
 
   r.delete('/projects/:id/items/:itemId/attachments/:attachmentId', (req, res) => {

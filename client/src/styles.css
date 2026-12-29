@@ -1860,3 +1860,7 @@ button.pressed {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+#add-files {
+  margin-top: 8px;
+}

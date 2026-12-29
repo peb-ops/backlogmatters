@@ -85,6 +85,14 @@ export async function accounts({ page, base, step }) {
     await modal.waitFor({ state: 'detached', timeout: 3000 });
   });
 
+  await step('add a file to an item', async () => {
+    const res = await page.evaluate(async () => {
+      const headers = { 'content-type': 'application/octet-stream', 'x-requested-with': 'bm' };
+      return (await fetch('/api/v1/projects/1/items/1/attachments?name=for-viewers.txt', { method: 'POST', headers, body: 'Hi' })).status;
+    });
+    assert(res === 201, `adding a file gave ${res}`);
+  });
+
   await step('account page', async () => {
     await page.getByRole('link', { name: 'Admin Person' }).click();
     await page.getByText('Change password').first().waitFor({ timeout: 3000 });
@@ -166,6 +174,8 @@ export async function accounts({ page, base, step }) {
     for (const field of ['Title', 'Status', 'Description', 'Priority']) assert(await modal.getByLabel(field).first().isDisabled(), `viewer can edit ${field}`);
     assert(!(await modal.getByRole('button', { name: 'More actions' }).count()), 'viewer sees More actions');
     assert(!(await modal.getByLabel('Add a task').count()), 'viewer can add a task');
+    await modal.getByRole('link', { name: 'for-viewers.txt' }).waitFor({ timeout: 3000 });
+    for (const name of ['Add files', /^Delete/]) assert(!(await modal.getByRole('button', { name }).count()), `viewer sees ${name}`);
     assert(!(await modal.getByRole('button', { name: /^Take/ }).count()), 'viewer can take a task out');
     await modal.getByRole('button', { name: /Part one/ }).click();
     await modal.getByRole('button', { name: /^Part of .*First item/ }).click();

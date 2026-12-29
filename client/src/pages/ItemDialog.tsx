@@ -5,6 +5,7 @@ import { api } from '../api';
 import { TYPE_LABEL, type ProjectCtx } from '../board';
 import { Field, Menu, Modal, ScoringHelp, StoryProgress, TokenInput, toNumber, type MenuOption } from '../ui';
 import { Activity } from './Activity';
+import { Files } from './Files';
 
 /** What the ticket can change, named as the API names it. */
 type Fields = Pick<
@@ -397,6 +398,7 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
             )}
           </section>
         )}
+        <Files ctx={ctx} item={item} />
         {issues.length > 0 && (
           <>
             <h3>Needs attention</h3>

@@ -23,11 +23,12 @@ function checkBuild(serverBuild: string | null): void {
   window.dispatchEvent(new CustomEvent<Outdated>('bm-outdated', { detail: outdated }));
 }
 
+/** A file is sent as it is, anything else as JSON. */
 export async function api<T = void>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch('/api' + url, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'bm' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json', 'X-Requested-With': 'bm' },
+    body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
   });
   checkBuild(res.headers.get(BUILD_HEADER));
   if (res.status === 204) return undefined as T;

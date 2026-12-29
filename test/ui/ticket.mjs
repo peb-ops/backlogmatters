@@ -1,10 +1,13 @@
 // The item dialog. Every step makes its own item, so any step can run alone.
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { drag } from './harness.mjs';
 
 export async function ticket({ page, base, step }) {
   const modal = page.locator('.modal');
   const saved = page.getByRole('status').filter({ hasText: /^Saved$/ });
+  // Keeps Playwright ready for file pickers. It otherwise switches that on for each one, and now and then misses a quick one.
+  page.on('filechooser', () => {});
   const patches = [];
   page.on('request', (r) => r.method() === 'PATCH' && patches.push(r.postDataJSON()));
 
@@ -470,6 +473,83 @@ export async function ticket({ page, base, step }) {
     await modal.getByText('Its tasks carry the points').waitFor({ timeout: 3000 });
     await closeTicket();
     assert.equal((await api('GET', `/items/${loose.id}`)).effort, 1);
+  });
+
+  await step(
+    'files are added, downloaded and deleted, and a failure says why',
+    async () => {
+      const item = await open('With files');
+      const { id } = await item();
+      const files = modal.getByRole('region', { name: 'Files' });
+      // Not every alert: earlier steps fake an answer, after which the app also shows its banner about an older server.
+      const alert = page.locator('.toast');
+      const add = files.getByRole('button', { name: 'Add files' });
+      const file = (name, content) => ({ name, mimeType: 'text/html', buffer: Buffer.from(content) });
+      const pick = async (...picked) => {
+        // By keyboard, through the button.
+        await add.focus();
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+        await chooser.setFiles(picked);
+      };
+      const names = () => files.getByRole('link').allInnerTexts();
+
+      await pick(file('Café plan.html', '<h1>Plan</h1>'), file('notes.txt', 'x'.repeat(2048)));
+      await files.getByRole('link', { name: 'notes.txt' }).waitFor({ timeout: 3000 });
+      assert.deepEqual(await names(), ['Café plan.html', 'notes.txt']);
+      await files.getByText('2 KB').waitFor({ timeout: 3000 });
+      assert.ok(await add.evaluate((b) => b === document.activeElement), 'the focus is lost after adding');
+
+      const link = files.getByRole('link', { name: 'Café plan.html' });
+      await link.focus();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+      assert.equal(download.suggestedFilename(), 'Café plan.html');
+      assert.equal(await fs.readFile(await download.path(), 'utf8'), '<h1>Plan</h1>');
+
+      // The good one of two is kept.
+      await pick(file('large.bin', Buffer.alloc(10 * 1024 * 1024 + 1)), file('small.txt', 'ok'));
+      await alert.getByText('large.bin was not added. This is too large. The limit is 10 MB.').waitFor({ timeout: 5000 });
+      await files.getByRole('link', { name: 'small.txt' }).waitFor({ timeout: 3000 });
+      await alert.getByRole('button', { name: 'Dismiss' }).click();
+
+      const url = '**/attachments?name=*';
+      await page.route(url, (route) => route.abort());
+      await pick(file('offline.txt', 'x'));
+      await alert.getByText('offline.txt was not added. It could not be read or sent.').waitFor({ timeout: 3000 });
+      await page.unroute(url);
+      await pick(file('offline.txt', 'x'));
+      await files.getByRole('link', { name: 'offline.txt' }).waitFor({ timeout: 3000 });
+      await alert.waitFor({ state: 'detached', timeout: 3000 });
+
+      page.once('dialog', (d) => d.accept());
+      await files.getByRole('button', { name: 'Delete notes.txt' }).press('Enter');
+      await files.getByRole('link', { name: 'notes.txt' }).waitFor({ state: 'detached', timeout: 3000 });
+      assert.ok(await add.evaluate((b) => b === document.activeElement), 'the focus is lost after deleting');
+      const left = await api('GET', `/projects/${project.id}/items/${id}/attachments`);
+      assert.deepEqual(left.map((f) => f.name), ['Café plan.html', 'small.txt', 'offline.txt']);
+    },
+    { expectErrors: true },
+  );
+
+  await step('files fit a phone', async () => {
+    const item = await open('Phone files');
+    const { id } = await item();
+    const files = modal.getByRole('region', { name: 'Files' });
+    await page.setViewportSize({ width: 390, height: 800 });
+    try {
+      const name = `${'a-very-long-file-name-without-spaces-'.repeat(4)}.pdf`;
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), files.getByRole('button', { name: 'Add files' }).click()]);
+      await chooser.setFiles([{ name, mimeType: 'application/pdf', buffer: Buffer.alloc(1536 * 1024) }]);
+      await files.getByText('1.5 MB').waitFor({ timeout: 3000 });
+      for (const part of [files.getByRole('link'), files.getByText('1.5 MB'), files.getByRole('button', { name: /^Delete/ })]) {
+        const box = await part.boundingBox();
+        assert(box.x >= 0 && box.x + box.width <= 390, `it runs off the screen: ${JSON.stringify(box)}`);
+      }
+      const wide = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector('.overlay').scrollWidth));
+      assert(wide <= 390, `content is ${wide} wide`);
+      await files.scrollIntoViewIfNeeded();
+    } finally {
+      await page.setViewportSize({ width: 1400, height: 900 });
+    }
   });
 
   await step('a new item in the backlog starts as a task', async () => {

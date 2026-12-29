@@ -30,6 +30,9 @@ export interface Size {
   about: string;
 }
 /** T-shirt sizes and the points each one stands for. */
+/** The largest file that can be added to an item: 10 MB. */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
 export const SIZES: Size[] = [
   { name: 'XS', points: 1, about: 'A few hours for one person' },
   { name: 'S', points: 2, about: 'A day or two' },

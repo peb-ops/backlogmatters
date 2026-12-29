@@ -67,9 +67,21 @@ it('always serves a file as a download', async () => {
   for (const name of ['page.html', 'image.svg', 'script.js', 'doc.pdf']) {
     const { id } = await (await upload(token, name, '<script>alert(1)</script>')).json();
     const { headers } = await send('GET', `${files}/${id}`, token);
-    expect(headers.get('content-disposition'), name).toBe(`attachment; filename="${name}"`);
+    expect(headers.get('content-disposition'), name).toBe(`attachment; filename="${name}"; filename*=UTF-8''${name}`);
     expect(headers.get('content-type'), name).toBe('application/octet-stream');
     expect(headers.get('x-content-type-options'), name).toBe('nosniff');
+  }
+});
+
+it('sends names with accents, quotes and other scripts safely', async () => {
+  const token = as(boss);
+  for (const [name, header] of [
+    ['Café.txt', `filename="Caf_.txt"; filename*=UTF-8''Caf%C3%A9.txt`],
+    [`it's "50%" (1)*.txt`, `filename="it's _50__ (1)*.txt"; filename*=UTF-8''it%27s%20%2250%25%22%20%281%29%2A.txt`],
+    ['計画.txt', `filename="__.txt"; filename*=UTF-8''%E8%A8%88%E7%94%BB.txt`],
+  ]) {
+    const { id } = await (await upload(token, name)).json();
+    expect((await send('GET', `${files}/${id}`, token)).headers.get('content-disposition')).toBe(`attachment; ${header}`);
   }
 });
 
