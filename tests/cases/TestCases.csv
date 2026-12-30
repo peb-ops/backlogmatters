@@ -80,3 +80,4 @@ Webhooks-SettingsAndDeliveries,BM-26,npm run build,"A webhook is saved and remov
 Attachments-RefusesHiddenEndings,BM-48,npm run build,"A file name with characters that change the text direction is refused with a clear message. Arabic and Hebrew names are kept"
 Attachments-TotalLimit,BM-49,npm run build,"A file over the total limit is refused with a clear message. Existing files stay available, and deleting one makes room"
 Health-SimilarTitlesAreFast,BM-50,npm install,"The same similar titles are found as when every pair is compared, and 5000 varied titles are checked in under 50 ms"
+Repo-NoCompleteWebhookSecrets,BM-54,git,"No tracked file has a complete whsec_ value, which GitHub would report as a leaked Stripe secret"

@@ -9,8 +9,8 @@ function Invoke-Db([string]$script, [string[]]$with) {
   if ($LASTEXITCODE) { throw 'The database script failed' }
 }
 
-# whsec_ and the base64 of "test-secret-test-secret-test-sec".
-$secret = 'whsec_dGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtdGVzdC1zZWM='
+# Put together here, because a complete one looks like a leaked Stripe secret to GitHub.
+$secret = 'whsec_' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('test-secret-test-secret-test-sec'))
 function Add-Webhook([int]$projectId, [string]$url = 'http://127.0.0.1:1/') {
   Invoke-Db 'd.prepare(''INSERT INTO webhooks (project_id, url, secret) VALUES (?, ?, ?)'').run(...a)' @("$projectId", $url, $secret)
 }
