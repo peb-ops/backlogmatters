@@ -183,12 +183,45 @@ function tokens(title: string): Set<string> {
   return new Set(title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
 }
 
-function similarTokens(a: Set<string>, b: Set<string>): boolean {
+function similarTokens<T>(a: Set<T>, b: Set<T>): boolean {
   if (a.size === 0 || b.size === 0) return false;
   let shared = 0;
   for (const t of a) if (b.has(t)) shared++;
   const jaccard = shared / (a.size + b.size - shared);
   return jaccard === 1 || (Math.min(a.size, b.size) >= 4 && jaccard >= 0.8);
+}
+
+/**
+ * For each title, the later ones that can be similar to it, in order. Similar titles share at least 4 of every 5 words,
+ * so they always share one of their rarest words: the first, and one more for every 5 words. Comparing all pairs is slow.
+ */
+function similarCandidates(toks: Set<number>[], uses: number[]): number[][] {
+  const byWord: number[][] = [];
+  const found: number[][] = [];
+  // From the last title to the first, so the lists only hold later ones.
+  for (let i = toks.length - 1; i >= 0; i--) {
+    const rarest = [...toks[i]].sort((a, b) => uses[a] - uses[b] || a - b).slice(0, Math.floor(toks[i].size / 5) + 1);
+    found[i] = [...new Set(rarest.flatMap((w) => byWord[w] ?? []))].sort((a, b) => a - b);
+    for (const w of rarest) (byWord[w] ??= []).push(i);
+  }
+  return found;
+}
+
+/** Each word as a number, which is much faster to compare, and how many titles use it. */
+function numberWords(titles: string[]): { toks: Set<number>[]; uses: number[] } {
+  const numbers = new Map<string, number>();
+  const uses: number[] = [];
+  const toks = titles.map((title) => {
+    const words = new Set<number>();
+    for (const w of tokens(title)) {
+      let n = numbers.get(w);
+      if (n === undefined) numbers.set(w, (n = uses.push(0) - 1));
+      uses[n]++;
+      words.add(n);
+    }
+    return words;
+  });
+  return { toks, uses };
 }
 
 export function similarTitles(a: string, b: string): boolean {
@@ -246,10 +279,11 @@ export function computeIssues(
       issues.push({ itemId: i.id, kind: 'must_unscheduled', detail: 'Must-have that is not in any release' });
   }
 
-  const toks = open.map((i) => tokens(i.title));
+  const { toks, uses } = numberWords(open.map((i) => i.title));
+  const candidates = similarCandidates(toks, uses);
   const flagged = new Set<number>();
   for (let a = 0; a < open.length; a++) {
-    for (let b = a + 1; b < open.length; b++) {
+    for (const b of candidates[a]) {
       if (!similarTokens(toks[a], toks[b])) continue;
       for (const [x, y] of [[a, b], [b, a]]) {
         if (flagged.has(open[x].id)) continue;

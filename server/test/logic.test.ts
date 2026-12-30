@@ -126,6 +126,44 @@ describe('computeIssues', () => {
   it('flags both items of a duplicate pair', () => {
     expect(kinds([item({ title: 'Reset password' }), item({ id: 2, number: 2, title: 'reset  Password' })])).toEqual(['1:duplicate', '2:duplicate']);
   });
+  it('finds the same similar titles as comparing every pair', () => {
+    // Pseudo-random, so a failure can be repeated. Few different words, so many titles are similar.
+    let seed = 7;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    let total = 0;
+    for (let round = 0; round < 40; round++) {
+      const items: Item[] = [];
+      for (let i = 0; i < 80; i++) {
+        const words = i && random(3) === 0 ? items[random(i)].title.split(' ') : Array.from({ length: random(16) }, () => `w${random(30)}`);
+        if (random(2)) words.splice(random(words.length + 1), random(2), `w${random(30)}`);
+        items.push(item({ id: i + 1, number: i + 1, title: words.join(' ') }));
+      }
+      const expected: string[] = [];
+      const flagged = new Set<number>();
+      for (const a of items)
+        for (const b of items.slice(a.id))
+          if (similarTitles(a.title, b.title))
+            for (const [x, y] of [[a, b], [b, a]])
+              if (!flagged.has(x.id) && flagged.add(x.id)) expected.push(`${x.id}: Title is similar to #${y.number}`);
+      const found = computeIssues(items, [], [], NOW).filter((i) => i.kind === 'duplicate');
+      expect(found.map((i) => `${i.itemId}: ${i.detail}`)).toEqual(expected);
+      total += expected.length;
+    }
+    expect(total).toBeGreaterThan(500);
+  });
+  it('checks 5000 varied titles in under 50 ms', () => {
+    const word = (n: number) => `w${(n * 7919) % 3000}`;
+    const items = Array.from({ length: 5000 }, (_, i) =>
+      item({ id: i + 1, number: i + 1, title: `Add the ${word(i)} ${word(i * 3 + 1)} to the ${word(i * 7 + 2)} page` }),
+    );
+    // The fastest of a few, because other checks run at the same time.
+    const times = Array.from({ length: 8 }, () => {
+      const start = performance.now();
+      computeIssues(items, [], [], NOW);
+      return performance.now() - start;
+    });
+    expect(Math.min(...times)).toBeLessThan(50);
+  });
   it('flags an item ranked above its open blocker', () => {
     const items = [item({ id: 1, number: 1, title: 'A', rank: 0 }), item({ id: 2, number: 2, title: 'B', rank: 1 })];
     expect(kinds(items, [{ blockerId: 2, blockedId: 1 }])).toEqual(['1:dep_order']);
