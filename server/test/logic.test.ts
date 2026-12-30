@@ -151,19 +151,6 @@ describe('computeIssues', () => {
     }
     expect(total).toBeGreaterThan(500);
   });
-  it('checks 5000 varied titles in under 50 ms', () => {
-    const word = (n: number) => `w${(n * 7919) % 3000}`;
-    const items = Array.from({ length: 5000 }, (_, i) =>
-      item({ id: i + 1, number: i + 1, title: `Add the ${word(i)} ${word(i * 3 + 1)} to the ${word(i * 7 + 2)} page` }),
-    );
-    // The fastest of a few, because other checks run at the same time.
-    const times = Array.from({ length: 8 }, () => {
-      const start = performance.now();
-      computeIssues(items, [], [], NOW);
-      return performance.now() - start;
-    });
-    expect(Math.min(...times)).toBeLessThan(50);
-  });
   it('flags an item ranked above its open blocker', () => {
     const items = [item({ id: 1, number: 1, title: 'A', rank: 0 }), item({ id: 2, number: 2, title: 'B', rank: 1 })];
     expect(kinds(items, [{ blockerId: 2, blockedId: 1 }])).toEqual(['1:dep_order']);

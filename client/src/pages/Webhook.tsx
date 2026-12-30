@@ -26,7 +26,8 @@ function Outcome({ d }: { d: WebhookDelivery }) {
 /** For administrators only; the server refuses everyone else. */
 export function Webhook({ projectId }: { projectId: number }) {
   const path = `/projects/${projectId}/webhook`;
-  const [webhook, setWebhook] = useState<WebhookSettings | null>(null);
+  /** undefined until it is loaded; the form waits for that, or a late answer would replace what was typed. */
+  const [webhook, setWebhook] = useState<WebhookSettings | null>();
   const [url, setUrl] = useState('');
   const action = useAction();
   const reload = useCallback(async () => {
@@ -57,28 +58,31 @@ export function Webhook({ projectId }: { projectId: number }) {
     <section className="card" aria-labelledby="webhook-heading">
       <h2 id="webhook-heading">Webhook</h2>
       <p className="muted">Tells another program when an item is created, updated or deleted, a comment is added, or a sprint starts or completes.</p>
-      <form onSubmit={save}>
-        <Field label="Address">
-          <input required maxLength={2000} placeholder="https://example.com/hook" value={url} onChange={(e) => setUrl(e.target.value)} />
-        </Field>
-        {webhook && (
-          <Field label="Signing secret" hint="The receiver uses it to check that a request comes from BacklogMatters. Keep it private.">
-            <input readOnly value={webhook.secret} onFocus={(e) => e.target.select()} />
+      {webhook === undefined && <ErrorNote message={action.error} />}
+      {webhook !== undefined && (
+        <form onSubmit={save}>
+          <Field label="Address">
+            <input required maxLength={2000} placeholder="https://example.com/hook" value={url} onChange={(e) => setUrl(e.target.value)} />
           </Field>
-        )}
-        <ErrorNote message={action.error} />
-        <footer>
           {webhook && (
-            <button type="button" className="danger" disabled={action.busy} onClick={remove}>
-              Remove
-            </button>
+            <Field label="Signing secret" hint="The receiver uses it to check that a request comes from BacklogMatters. Keep it private.">
+              <input readOnly value={webhook.secret} onFocus={(e) => e.target.select()} />
+            </Field>
           )}
-          <span className="spacer" />
-          <button className="primary" disabled={action.busy}>
-            Save
-          </button>
-        </footer>
-      </form>
+          <ErrorNote message={action.error} />
+          <footer>
+            {webhook && (
+              <button type="button" className="danger" disabled={action.busy} onClick={remove}>
+                Remove
+              </button>
+            )}
+            <span className="spacer" />
+            <button className="primary" disabled={action.busy}>
+              Save
+            </button>
+          </footer>
+        </form>
+      )}
       {webhook && (
         <>
           <div className="toolbar">

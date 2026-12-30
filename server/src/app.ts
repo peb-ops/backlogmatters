@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import compression from 'compression';
 import express, { type ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { BUILD_HEADER, BUILD_ID } from '../../shared/build';
@@ -52,6 +53,9 @@ export function createApp(store: Store, options: AppOptions = {}) {
     next();
   });
 
+  // A board is about 30 times smaller this way. Files and backups are sent as they are, so the browser knows their size.
+  app.use(compression({ filter: (req, res) => res.getHeader('Content-Type') !== 'application/octet-stream' && compression.filter(req, res) }));
+
   // Without sign-in the only protection is that requests come from this PC. Checking the Host
   // header stops a malicious website from reaching the app by pointing its own domain at 127.0.0.1.
   if (!accounts) {
@@ -69,6 +73,11 @@ export function createApp(store: Store, options: AppOptions = {}) {
   });
   api.use(requireAppHeader);
   api.use(express.json({ limit: '10mb' }));
+  // A request without a body counts as an empty one, so it gets the usual messages about what is missing.
+  api.use((req, _res, next) => {
+    req.body ??= {};
+    next();
+  });
   api.use(loadUser(store, accounts));
   authRoutes(api, store, accounts);
   backupRoute(api, store, accounts);
@@ -84,7 +93,7 @@ export function createApp(store: Store, options: AppOptions = {}) {
   const clientDir = options.clientDir;
   if (clientDir && fs.existsSync(path.join(clientDir, 'index.html'))) {
     app.use(express.static(clientDir));
-    app.get('*', (_req, res) => res.sendFile(path.join(clientDir, 'index.html')));
+    app.get('/{*path}', (_req, res) => res.sendFile(path.join(clientDir, 'index.html')));
   }
 
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {

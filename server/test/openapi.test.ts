@@ -4,13 +4,13 @@ import { createApp } from '../src/app';
 import { openDb } from '../src/db';
 import { Store } from '../src/store';
 
-type Layer = { regexp: RegExp & { fast_slash?: boolean }; handle: { stack?: Layer[] }; route?: { path: string; methods: Record<string, boolean> } };
+type Layer = { slash: boolean; match: (path: string) => boolean; handle: { stack?: Layer[] }; route?: { path: string; methods: Record<string, boolean> } };
 
 /** The routes the app really serves under /api/v1, read from Express itself. */
 function servedRoutes(): string[] {
-  const app = createApp(new Store(openDb(':memory:')), { accounts: true }) as unknown as { _router: { stack: Layer[] } };
-  const mounted = (stack: Layer[], path: string) => stack.filter((l) => !l.route && l.handle.stack && !l.regexp.fast_slash && l.regexp.test(path)).flatMap((l) => l.handle.stack!);
-  return mounted(mounted(app._router.stack, '/api'), '/v1')
+  const app = createApp(new Store(openDb(':memory:')), { accounts: true }) as unknown as { router: { stack: Layer[] } };
+  const mounted = (stack: Layer[], path: string) => stack.filter((l) => !l.route && l.handle.stack && !l.slash && l.match(path)).flatMap((l) => l.handle.stack!);
+  return mounted(mounted(app.router.stack, '/api'), '/v1')
     .filter((l) => l.route)
     .flatMap(({ route }) => Object.keys(route!.methods).map((m) => `${m.toUpperCase()} ${route!.path.replace(/:(\w+)/g, '{$1}')}`))
     .sort();

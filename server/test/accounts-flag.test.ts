@@ -70,7 +70,7 @@ describe('accounts flag off', () => {
   it('offers a backup download without signing in', async () => {
     const res = await fetch(off + '/backup');
     expect(res.status).toBe(200);
-    expect(res.headers.get('content-disposition')).toMatch(/attachment; filename="backlogmatters-backup-\d{4}-\d{2}-\d{2}\.db"/);
+    expect(res.headers.get('content-disposition')).toMatch(/attachment; filename="?backlogmatters-backup-\d{4}-\d{2}-\d{2}\.db"?$/);
     expect(Buffer.from(await res.arrayBuffer()).subarray(0, 15).toString()).toBe('SQLite format 3');
   });
 

@@ -539,6 +539,11 @@ export async function ticket({ page, base, step }) {
       const receiver = http.createServer((req, res) => req.resume().on('end', () => res.writeHead(status).end()));
       await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve));
       try {
+        // Slow, because settings that arrive late must not replace what was typed.
+        await page.route('**/webhook', async (route) => {
+          if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 700));
+          await route.continue();
+        });
         await page.goto(`${base}/#/p/${hooked.id}/settings`);
         const card = page.getByRole('region', { name: 'Webhook' });
         const address = card.getByLabel('Address');
@@ -573,6 +578,7 @@ export async function ticket({ page, base, step }) {
         await card.getByLabel('Signing secret').waitFor({ state: 'detached', timeout: 3000 });
         assert.equal(await address.inputValue(), '');
       } finally {
+        await page.unroute('**/webhook');
         await page.setViewportSize({ width: 1400, height: 900 });
         receiver.closeAllConnections();
         receiver.close();
