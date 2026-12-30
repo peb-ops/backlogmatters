@@ -9,6 +9,8 @@ import { projectRoutes } from './routes/projects';
 import type { Store } from './store';
 
 export interface AppOptions {
+  /** How much all attached files together can take. Default 2048 MB. */
+  filesLimitMb?: number;
   /** Receives one line per API request. */
   log?: (line: string) => void;
   /** Folder holding the built web client. Omit to serve the API only. */
@@ -72,7 +74,7 @@ export function createApp(store: Store, options: AppOptions = {}) {
   backupRoute(api, store, accounts);
   const v1 = express.Router();
   const internal = express.Router();
-  projectRoutes(v1, internal, store, accounts);
+  projectRoutes(v1, internal, store, accounts, options.filesLimitMb ?? 2048);
   api.use('/v1', v1);
   // After /v1, so an unknown v1 path is a 404 instead of reaching the app-only routes.
   api.use(v1, internal);

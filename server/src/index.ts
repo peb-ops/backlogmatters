@@ -21,7 +21,9 @@ const config = {
   openBrowser: process.env.BM_OPEN_BROWSER === '1',
   // Set only by compose.yaml: a container must listen on all its addresses, and Docker publishes the port to this PC only.
   localContainer: process.env.BM_LOCAL_CONTAINER === '1',
+  filesLimitMb: Number(process.env.BM_FILES_LIMIT_MB || 2048),
 };
+if (!(config.filesLimitMb >= 0)) throw new Error('BM_FILES_LIMIT_MB must be a number of megabytes');
 
 function openBrowser(url: string): void {
   if (!config.openBrowser || process.platform !== 'win32') return;

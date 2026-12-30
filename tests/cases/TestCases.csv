@@ -77,3 +77,5 @@ Webhooks-SlowReceiverDoesNotBlock,BM-25,npm run build,"While a receiver does not
 Webhooks-StopsAfterLastRetry,BM-25,npm run build,"A failing receiver is tried 5 times, after 1, 5, 30 and 120 minutes, with the same id. Then sending stops and the reason is kept"
 Webhooks-AdminsOnly,BM-26,npm run build,"With accounts on, only administrators at the browser can see or change a webhook. Addresses that are not http or https, or hold a password, are refused"
 Webhooks-SettingsAndDeliveries,BM-26,npm run build,"A webhook is saved and removed in Settings. Recent deliveries show which were sent and why one failed, also on a phone"
+Attachments-RefusesHiddenEndings,BM-48,npm run build,"A file name with characters that change the text direction is refused with a clear message. Arabic and Hebrew names are kept"
+Attachments-TotalLimit,BM-49,npm run build,"A file over the total limit is refused with a clear message. Existing files stay available, and deleting one makes room"

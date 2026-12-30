@@ -8,6 +8,7 @@ services:
     environment:
       BM_ACCOUNTS: "1"
       BM_TRUST_PROXY: "1"
+      BM_FILES_LIMIT_MB: "${BM_FILES_LIMIT_MB:-2048}"
     ports:
       - "127.0.0.1:${BM_PUBLISH_PORT:-4780}:4780"
     volumes:

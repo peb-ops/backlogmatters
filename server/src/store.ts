@@ -899,6 +899,11 @@ export class Store {
       .all(itemId) as Attachment[];
   }
 
+  /** The size of all files in all projects together. */
+  attachmentBytes(): number {
+    return this.db.prepare('SELECT COALESCE(SUM(length(data)), 0) FROM attachments').pluck().get() as number;
+  }
+
   createAttachment(itemId: number, userId: number, name: string, data: Buffer): number {
     return this.insert('attachments', { itemId, userId, name, createdAt: now(), data });
   }

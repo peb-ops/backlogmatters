@@ -113,7 +113,7 @@ function param(req: Request, name = 'id'): number {
  * `r` gets the public routes, served under both /api and /api/v1: keep their paths and response fields compatible.
  * `internal` gets the routes only this app's own client uses; they can change at any time.
  */
-export function projectRoutes(r: Router, internal: Router, store: Store, accounts: boolean): void {
+export function projectRoutes(r: Router, internal: Router, store: Store, accounts: boolean, filesLimitMb: number): void {
   for (const router of [r, internal]) {
     router.use(requireUser);
     router.use('/projects/:id/members', requireAccounts(accounts));
@@ -536,7 +536,15 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
   const fileName = z
     .string()
     .transform((name) => name.split(/[\\/]/).pop()!.trim())
-    .pipe(z.string().min(1, 'The file needs a name').max(200, 'Use at most 200 characters').regex(/^\P{Cc}+$/u, 'The file name has characters that are not allowed'));
+    .pipe(
+      z
+        .string()
+        .min(1, 'The file needs a name')
+        .max(200, 'Use at most 200 characters')
+        .regex(/^\P{Cc}+$/u, 'The file name has characters that are not allowed')
+        // They can make "inv<U+202E>fdp.exe" look like "invexe.pdf". Arabic and Hebrew names do not need them.
+        .regex(/^[^\u202A-\u202E\u2066-\u2069]+$/, 'The file name has invisible characters that change the direction of the text. Rename the file'),
+    );
 
   function itemAttachment(req: Request, need?: Access) {
     const { item } = projectItem(req, need);
@@ -559,6 +567,8 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
       const { item } = projectItem(req, 'editor');
       const { name } = z.object({ name: fileName }).parse(req.query);
       if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'Send the file as the request body, with Content-Type application/octet-stream');
+      if (store.attachmentBytes() + req.body.length > filesLimitMb * 1024 * 1024)
+        throw new HttpError(413, `There is no room for this file. All files in BacklogMatters together can take ${filesLimitMb} MB. Delete files to make room`);
       const id = store.createAttachment(item.id, req.user!.id, name, req.body);
       res.status(201).json(store.listAttachments(item.id).find((a) => a.id === id));
     },

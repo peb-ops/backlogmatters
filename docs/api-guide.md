@@ -47,7 +47,7 @@ the pipeline as one object.
 
 ## Add a file to an item
 
-A file can be at most 10 MB. The request body is the file itself. Turn the progress bar off first: in Windows PowerShell it makes large
+A file can be at most 10 MB, and all files together 2 GB unless the server is set up differently. The request body is the file itself. Turn the progress bar off first: in Windows PowerShell it makes large
 uploads slow, and they can fail.
 
 ```powershell

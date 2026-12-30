@@ -203,6 +203,7 @@ Set through environment variables.
 | `BM_HOST` | `127.0.0.1` | Address to listen on. The default accepts connections from this PC only. |
 | `BM_PORT` | `4780` | Port |
 | `BM_DATA_DIR` | `./data` | Folder holding `backlogmatters.db` |
+| `BM_FILES_LIMIT_MB` | `2048` | How much all attached files together can take, in MB. They are in the database, so also in every backup. |
 | `BM_ACCOUNTS` | unset | Feature flag. Set to `1` to turn on sign-in, user management, per-project sharing and the administration page. |
 | `BM_TRUST_PROXY` | unset | Set to `1` behind a reverse proxy that terminates HTTPS |
 | `BM_OPEN_BROWSER` | unset | Set to `1` to open the browser on start |

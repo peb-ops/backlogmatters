@@ -366,7 +366,7 @@
           {
             "name": "name",
             "in": "query",
-            "description": "The file name. Folders in front of it are dropped.",
+            "description": "The file name. Folders in front of it are dropped. Characters that change the direction of the text (U+202A to U+202E, U+2066 to U+2069) are refused.",
             "schema": {"type": "string", "minLength": 1, "maxLength": 200},
             "required": true
           },
@@ -926,7 +926,7 @@
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       },
       "TooLarge": {
-        "description": "The file is larger than 10 MB.",
+        "description": "The file is larger than 10 MB, or there is no room left for files.",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       }
     },

@@ -7,6 +7,7 @@ services:
     restart: unless-stopped
     environment:
       BM_LOCAL_CONTAINER: "1"
+      BM_FILES_LIMIT_MB: "${BM_FILES_LIMIT_MB:-2048}"
     ports:
       # Keep 127.0.0.1: there is no sign-in, so anyone who can reach this port has full access.
       - "127.0.0.1:${BM_PUBLISH_PORT:-4780}:4780"

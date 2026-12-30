@@ -101,6 +101,39 @@ it('refuses a bad name or the wrong kind of body', async () => {
   expect(store.listAttachments(item.id)).toEqual([]);
 });
 
+it('refuses names that hide their real ending, and takes other scripts', async () => {
+  const token = as(boss);
+  for (const code of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069])
+    expect(await error(await upload(token, `inv${String.fromCodePoint(code)}fdp.exe`)), code.toString(16)).toEqual([400, expect.stringContaining('direction of the text')]);
+  // The last one has a right-to-left mark, which such names can really need.
+  const names = ['تقرير.pdf', 'דוח 2026.pdf', '計画.txt', 'गणना.txt', 'דוח\u200f.pdf'];
+  for (const name of names) expect((await upload(token, name)).status, name).toBe(201);
+  expect(store.listAttachments(item.id).map((a) => a.name)).toEqual(names);
+});
+
+it('refuses a file when all files together would be over the limit', async () => {
+  const small = createApp(store, { accounts: true, filesLimitMb: 1 }).listen(0, '127.0.0.1');
+  await new Promise((resolve) => small.once('listening', resolve));
+  const usual = base;
+  base = `http://127.0.0.1:${(small.address() as AddressInfo).port}/api/v1`;
+  try {
+    const token = as(boss);
+    const half = Buffer.alloc(512 * 1024);
+    const { id } = await (await upload(token, 'one.bin', half)).json();
+    // Another project counts too.
+    const other = store.createProject({ key: 'OTH', name: 'Other', ownerId: boss.id });
+    const there = `/projects/${other}/items/${store.createItem(other, { title: 'Other' }, boss.id)}/attachments`;
+    expect((await send('POST', `${there}?name=two.bin`, token, half)).status).toBe(201);
+    expect(await error(await upload(token, 'three.bin', 'x'))).toEqual([413, expect.stringContaining('together can take 1 MB')]);
+    expect((await send('GET', `${files}/${id}`, token)).status).toBe(200);
+    await send('DELETE', `${files}/${id}`, token);
+    expect((await upload(token, 'three.bin', half)).status).toBe(201);
+  } finally {
+    base = usual;
+    small.close();
+  }
+});
+
 it('follows the access to the project', async () => {
   const { id } = await (await upload(as(boss), 'secret.txt')).json();
   const token = as(mia);
