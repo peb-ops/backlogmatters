@@ -21,6 +21,7 @@ beforeEach(() => {
   store = new Store(db);
   userId = store.createUser({ username: 'mia', displayName: 'Mia', passwordHash: 'x', role: 'manager' }).id;
   projectId = store.createProject({ key: 'EVT', name: 'Events', ownerId: userId });
+  store.setWebhook(projectId, 'http://127.0.0.1/');
 });
 
 it('saves one event with the new state for each item change', () => {
@@ -91,6 +92,7 @@ it('saves no events for imports, and saves them again afterwards', () => {
   store.createComment(task, userId, 'Hello');
   const file = JSON.stringify(exportJson(store, store.board(store.getProject(store.getUser(userId)!, projectId)!)));
   const target = store.createProject({ key: 'TWO', name: 'Two', ownerId: userId });
+  store.setWebhook(target, 'http://127.0.0.1/');
   saved();
 
   importJson(store, target, userId, file);

@@ -272,6 +272,21 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX events_project ON events(project_id);
   `,
+  // One webhook per project. The secret is readable, because every request is signed with it.
+  // next_at: when to send the event, null once it is sent or given up on. Events saved before there were webhooks have no receiver.
+  `
+  CREATE TABLE webhooks (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL
+  );
+  DELETE FROM events;
+  ALTER TABLE events ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE events ADD COLUMN next_at TEXT;
+  ALTER TABLE events ADD COLUMN sent_at TEXT;
+  ALTER TABLE events ADD COLUMN result TEXT;
+  CREATE INDEX events_next ON events(next_at) WHERE next_at IS NOT NULL;
+  `,
 ];
 
 /** Brings the database up to `target` migrations. Tests pass a lower target to build an old database. */

@@ -72,3 +72,6 @@ Notifications-WhoIsTold,BM-27,npm run build,"The assignee is told about being as
 Notifications-CountGoesDown,BM-28,npm run build,"The unread count goes down as items are opened. Someone who lost access to a project sees nothing about it, and single-user mode has no notifications"
 Events-SurviveRestart,BM-24,npm run build,"Each item, comment and sprint change saves one event with the project key. The events are still there after the server is killed and started again"
 Events-NotForImports,BM-24,npm run build,"JSON and CSV imports save no events. An item made by hand afterwards does"
+Webhooks-ReceiverChecksSignature,BM-25,npm run build,"A receiver gets each event once, in order, and can verify the signature with the secret"
+Webhooks-SlowReceiverDoesNotBlock,BM-25,npm run build,"While a receiver does not answer, the app keeps responding and other projects still send"
+Webhooks-StopsAfterLastRetry,BM-25,npm run build,"A failing receiver is tried 5 times, after 1, 5, 30 and 120 minutes, with the same id. Then sending stops and the reason is kept"

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { MOSCOW_LABEL, computeIssues, sizeOf, templateColumns, type ColumnInput } from '../../shared/logic';
 import type {
@@ -67,6 +68,18 @@ const ITEM_ARCHIVED = `(SELECT p.archived FROM projects p WHERE p.id = items.pro
 
 type WebhookEvent = 'item.created' | 'item.updated' | 'item.deleted' | 'comment.added' | 'sprint.started' | 'sprint.completed';
 
+export interface Delivery {
+  id: number;
+  type: WebhookEvent;
+  at: string;
+  payload: string;
+  attempts: number;
+  url: string;
+  secret: string;
+}
+
+const KEEP_DELIVERIES_MS = 7 * 24 * 60 * 60 * 1000;
+
 export type EpicInput = Partial<Omit<Epic, 'id' | 'projectId'>>;
 export type ReleaseInput = Partial<Omit<Release, 'id' | 'projectId'>>;
 export type ItemInput = Partial<
@@ -100,11 +113,53 @@ export class Store {
     }
   }
 
-  /** Call it in the transaction of the change, so neither is saved without the other. */
+  /** Call it in the transaction of the change, so neither is saved without the other. Without a webhook there is nothing to save. */
   private saveEvent(projectId: number, type: WebhookEvent, data: Record<string, unknown>): void {
-    if (this.importing) return;
+    if (this.importing || !this.getWebhook(projectId)) return;
     const project = this.db.prepare('SELECT key FROM projects WHERE id = ?').pluck().get(projectId);
-    this.insert('events', { projectId, type, at: now(), payload: JSON.stringify({ project, ...data }) });
+    const at = now();
+    this.insert('events', { projectId, type, at, nextAt: at, payload: JSON.stringify({ project, ...data }) });
+  }
+
+  getWebhook(projectId: number): { url: string; secret: string } | undefined {
+    return this.db.prepare('SELECT url, secret FROM webhooks WHERE project_id = ?').get(projectId) as { url: string; secret: string } | undefined;
+  }
+
+  /** A new address keeps the secret. null removes the webhook and everything still to be sent to it. */
+  setWebhook(projectId: number, url: string | null): void {
+    this.transaction(() => {
+      if (url == null) {
+        this.db.prepare('DELETE FROM webhooks WHERE project_id = ?').run(projectId);
+        this.db.prepare('DELETE FROM events WHERE project_id = ?').run(projectId);
+        return;
+      }
+      this.db
+        .prepare('INSERT INTO webhooks (project_id, url, secret) VALUES (?, ?, ?) ON CONFLICT (project_id) DO UPDATE SET url = excluded.url')
+        .run(projectId, url, `whsec_${randomBytes(32).toString('base64')}`);
+    });
+  }
+
+  projectsToSend(): number[] {
+    return this.db.prepare('SELECT DISTINCT project_id FROM events WHERE next_at <= ?').pluck().all(now()) as number[];
+  }
+
+  nextDelivery(projectId: number): Delivery | undefined {
+    return this.db
+      .prepare(
+        `SELECT e.id, e.type, e.at, e.payload, e.attempts, w.url, w.secret FROM events e JOIN webhooks w ON w.project_id = e.project_id
+         WHERE e.project_id = ? AND e.next_at <= ? ORDER BY e.id LIMIT 1`,
+      )
+      .get(projectId, now()) as Delivery | undefined;
+  }
+
+  /** `nextAt` is when to try again; null when it was sent or given up on. Also drops finished deliveries that are old. */
+  recordDelivery(id: number, sent: boolean, result: string, nextAt: string | null): void {
+    this.transaction(() => {
+      this.db
+        .prepare('UPDATE events SET attempts = attempts + 1, result = ?, next_at = ?, sent_at = ? WHERE id = ?')
+        .run(result, nextAt, sent ? now() : null, id);
+      this.db.prepare('DELETE FROM events WHERE next_at IS NULL AND at < ?').run(new Date(Date.now() - KEEP_DELIVERIES_MS).toISOString());
+    });
   }
 
   private saveReleaseEvent(id: number, before?: Release['status']): void {

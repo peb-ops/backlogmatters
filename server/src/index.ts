@@ -6,6 +6,7 @@ import { createApp } from './app';
 import { hashPassword } from './auth';
 import { openDb } from './db';
 import { Store } from './store';
+import { startWebhooks } from './webhooks';
 
 // Local use binds to this PC only. For a company-wide service set BM_HOST=0.0.0.0
 // (see README) and put the server behind HTTPS.
@@ -81,6 +82,8 @@ async function main(): Promise<void> {
     console.log(`Data is stored in ${config.dataDir}`);
     console.log(config.accounts ? 'Sign-in is on.' : 'Sign-in is off (single-user). Set BM_ACCOUNTS=1 to turn on sign-in and administration.');
     openBrowser(url);
+    // Only once the port is ours, so a second copy started by mistake sends nothing.
+    startWebhooks(store);
   });
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {

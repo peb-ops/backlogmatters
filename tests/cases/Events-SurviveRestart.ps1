@@ -2,6 +2,7 @@
 try {
   Start-App 4837
   $project = Send Post '/v1/projects' @{ name = 'Events'; key = 'EVT' }
+  Add-Webhook $project.id
   $path = "/v1/projects/$($project.id)"
   $item = Send Post "$path/items" @{ title = 'Pay'; labels = @('ui') }
   Send Patch "/v1/items/$($item.id)" @{ title = 'Pay now'; labels = @('api') } | Out-Null
