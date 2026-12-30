@@ -453,8 +453,7 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     const { labels } = z.object({ labels: labelList.optional() }).parse(req.body);
     const extra = assignee(p, req.body);
     const id = store.transaction(() => {
-      const made = store.createItem(p.id, { ...data, ...extra }, req.user!.id);
-      if (labels) store.setItemLabels(p.id, made, labels);
+      const made = store.createItem(p.id, { ...data, ...extra }, req.user!.id, labels);
       store.notifyAssigned(made, req.user!.id);
       return made;
     });
@@ -470,8 +469,7 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     const { labels } = z.object({ labels: labelList.optional() }).parse(req.body);
     const extra = assignee(p, req.body);
     store.transaction(() => {
-      store.updateItem(item!.id, { ...patch, ...extra }, req.user!.id);
-      if (labels) store.setItemLabels(p.id, item!.id, labels);
+      store.updateItem(item!.id, { ...patch, ...extra }, req.user!.id, labels);
       if (extra.assigneeId != null && extra.assigneeId !== item!.assigneeId) store.notifyAssigned(item!.id, req.user!.id);
     });
     res.json(store.getItem(item!.id));

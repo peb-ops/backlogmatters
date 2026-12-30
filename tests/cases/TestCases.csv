@@ -70,3 +70,5 @@ Backup-IncludesFiles,BM-30,npm run build,"A backup is intact and has the files o
 Ticket-Files,BM-31,npm run build,"Files are added, downloaded and deleted in the ticket by keyboard. A failed upload says why, and the list fits a phone"
 Notifications-WhoIsTold,BM-27,npm run build,"The assignee is told about being assigned and about comments, the creator about comments. Nobody is told about their own actions or a project they cannot see"
 Notifications-CountGoesDown,BM-28,npm run build,"The unread count goes down as items are opened. Someone who lost access to a project sees nothing about it, and single-user mode has no notifications"
+Events-SurviveRestart,BM-24,npm run build,"Each item, comment and sprint change saves one event with the project key. The events are still there after the server is killed and started again"
+Events-NotForImports,BM-24,npm run build,"JSON and CSV imports save no events. An item made by hand afterwards does"

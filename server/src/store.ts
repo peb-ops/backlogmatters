@@ -65,6 +65,8 @@ const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
 const ITEM_KEY = `(SELECT p.key FROM projects p WHERE p.id = items.project_id) || '-' || items.number`;
 const ITEM_ARCHIVED = `(SELECT p.archived FROM projects p WHERE p.id = items.project_id)`;
 
+type WebhookEvent = 'item.created' | 'item.updated' | 'item.deleted' | 'comment.added' | 'sprint.started' | 'sprint.completed';
+
 export type EpicInput = Partial<Omit<Epic, 'id' | 'projectId'>>;
 export type ReleaseInput = Partial<Omit<Release, 'id' | 'projectId'>>;
 export type ItemInput = Partial<
@@ -80,10 +82,36 @@ export type ItemInput = Partial<
  * without touching the routes.
  */
 export class Store {
+  private importing = false;
+
   constructor(readonly db: Database.Database) {}
 
   transaction<T>(fn: () => T): T {
     return this.db.transaction(fn)();
+  }
+
+  /** A transaction that saves no webhook events. */
+  importTransaction<T>(fn: () => T): T {
+    this.importing = true;
+    try {
+      return this.transaction(fn);
+    } finally {
+      this.importing = false;
+    }
+  }
+
+  /** Call it in the transaction of the change, so neither is saved without the other. */
+  private saveEvent(projectId: number, type: WebhookEvent, data: Record<string, unknown>): void {
+    if (this.importing) return;
+    const project = this.db.prepare('SELECT key FROM projects WHERE id = ?').pluck().get(projectId);
+    this.insert('events', { projectId, type, at: now(), payload: JSON.stringify({ project, ...data }) });
+  }
+
+  private saveReleaseEvent(id: number, before?: Release['status']): void {
+    const sprint = this.getRelease(id)!;
+    if (sprint.status === before) return;
+    if (sprint.status === 'active') this.saveEvent(sprint.projectId, 'sprint.started', { sprint });
+    if (sprint.status === 'done') this.saveEvent(sprint.projectId, 'sprint.completed', { sprint });
   }
 
   // Field names are camelCase keys chosen by the caller's schema, never raw user input.
@@ -352,11 +380,19 @@ export class Store {
   }
 
   createRelease(projectId: number, data: ReleaseInput & { name: string }): number {
-    return this.insert('releases', { ...data, projectId });
+    return this.transaction(() => {
+      const id = this.insert('releases', { ...data, projectId });
+      this.saveReleaseEvent(id);
+      return id;
+    });
   }
 
   updateRelease(id: number, patch: ReleaseInput): void {
-    this.update('releases', id, patch);
+    this.transaction(() => {
+      const before = this.getRelease(id)!.status;
+      this.update('releases', id, patch);
+      this.saveReleaseEvent(id, before);
+    });
   }
 
   activeRelease(projectId: number): Release | undefined {
@@ -366,7 +402,10 @@ export class Store {
   /** Planned → active; the start date becomes today if it was empty. The caller checks no other release is active. */
   startRelease(id: number): void {
     const today = now().slice(0, 10);
-    this.db.prepare(`UPDATE releases SET status = 'active', start_date = COALESCE(start_date, ?) WHERE id = ?`).run(today, id);
+    this.transaction(() => {
+      this.db.prepare(`UPDATE releases SET status = 'active', start_date = COALESCE(start_date, ?) WHERE id = ?`).run(today, id);
+      this.saveReleaseEvent(id, 'planned');
+    });
   }
 
   /** Moves the release's unfinished items to `moveTo` (null = backlog) and marks it done. Finished items keep the release. */
@@ -380,6 +419,7 @@ export class Store {
       // One update per item, through the normal item path.
       for (const { id: itemId } of open) this.updateItem(itemId, { releaseId: moveTo }, userId);
       this.update('releases', id, { status: 'done' });
+      this.saveReleaseEvent(id, 'active');
       return open.length;
     });
   }
@@ -591,7 +631,7 @@ export class Store {
   }
 
   /** New items take the next number in the project and go to the bottom of the ranking. */
-  createItem(projectId: number, data: ItemInput & { title: string }, createdBy?: number): number {
+  createItem(projectId: number, data: ItemInput & { title: string }, createdBy?: number, labels?: string[]): number {
     return this.transaction(() => {
       const { n } = this.db.prepare('SELECT next_number AS n FROM projects WHERE id = ?').get(projectId) as { n: number };
       this.db.prepare('UPDATE projects SET next_number = ? WHERE id = ?').run(n + 1, projectId);
@@ -602,17 +642,24 @@ export class Store {
       const statusId = data.statusId ?? this.listStatuses(projectId).find((s) => s.category === 'todo')!.id;
       const id = this.insert('items', { ...data, statusId, projectId, number: n, rank: r, createdBy, createdAt: at, updatedAt: at });
       this.recordEvent(id, createdBy ?? null, at, 'created', null, this.statusValue(statusId));
+      if (labels) this.setItemLabels(projectId, id, labels);
+      this.saveEvent(projectId, 'item.created', { item: this.getItem(id) });
       if (data.storyId != null) this.syncStory(data.storyId, createdBy ?? null);
       return id;
     });
   }
 
   /** Writes only the fields that differ and records a history event for each tracked one. A no-op patch changes nothing. */
-  updateItem(id: number, patch: ItemInput, userId: number | null): void {
+  updateItem(id: number, patch: ItemInput, userId: number | null, labels?: string[]): void {
     this.transaction(() => {
       const old = this.getItem(id)!;
+      if (labels) this.setItemLabels(old.projectId, id, labels);
+      const relabeled = !!labels && this.getItem(id)!.labelIds.join() !== old.labelIds.join();
       const changed = (Object.keys(patch) as (keyof ItemInput)[]).filter((k) => patch[k] !== undefined && !same(patch[k], old[k]));
-      if (!changed.length) return;
+      if (!changed.length) {
+        if (relabeled) this.saveEvent(old.projectId, 'item.updated', { item: this.getItem(id) });
+        return;
+      }
       const next = { ...old, ...patch };
       const at = now();
       const event = (field: EventField, value: (i: Item) => EventValue | null) => this.recordEvent(id, userId, at, field, value(old), value(next));
@@ -626,6 +673,7 @@ export class Store {
       if (changed.includes('title')) event('title', (i) => ({ text: i.title }));
       if (changed.includes('storyId')) event('story', (i) => (i.storyId == null ? null : { id: i.storyId, text: this.getItem(i.storyId)!.title }));
       this.update('items', id, { ...Object.fromEntries(changed.map((k) => [k, patch[k]])), updatedAt: at });
+      this.saveEvent(old.projectId, 'item.updated', { item: this.getItem(id) });
       if (changed.includes('storyId') || changed.includes('statusId'))
         for (const storyId of new Set([old.storyId, next.storyId])) if (storyId != null) this.syncStory(storyId, userId);
     });
@@ -710,7 +758,12 @@ export class Store {
   }
 
   createComment(itemId: number, userId: number, body: string): number {
-    return this.insert('comments', { itemId, userId, body, createdAt: now() });
+    return this.transaction(() => {
+      const id = this.insert('comments', { itemId, userId, body, createdAt: now() });
+      const item = this.getItem(itemId)!;
+      this.saveEvent(item.projectId, 'comment.added', { item, comment: this.getComment(id) });
+      return id;
+    });
   }
 
   updateComment(id: number, body: string): void {
@@ -844,10 +897,12 @@ export class Store {
   /** Deleting a story keeps its tasks. They leave it through the item path, so each gets a history event. */
   deleteItem(id: number, userId: number): void {
     this.transaction(() => {
-      const { storyId } = this.getItem(id)!;
+      const item = this.getItem(id)!;
+      const { storyId } = item;
       for (const taskId of this.db.prepare('SELECT id FROM items WHERE story_id = ?').pluck().all(id) as number[])
         this.updateItem(taskId, { storyId: null }, userId);
       this.db.prepare('DELETE FROM items WHERE id = ?').run(id);
+      this.saveEvent(item.projectId, 'item.deleted', { item });
       if (storyId != null) this.syncStory(storyId, userId);
     });
   }

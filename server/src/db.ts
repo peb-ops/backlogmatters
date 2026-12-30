@@ -260,6 +260,18 @@ const MIGRATIONS: string[] = [
   CREATE INDEX notifications_item ON notifications(item_id);
   CREATE INDEX notifications_comment ON notifications(comment_id);
   `,
+  // What webhooks have to send. payload is the state right after the change (for a deleted item, right before it).
+  // AUTOINCREMENT, so a receiver never sees an id twice for different events.
+  `
+  CREATE TABLE events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    at TEXT NOT NULL,
+    payload TEXT NOT NULL
+  );
+  CREATE INDEX events_project ON events(project_id);
+  `,
 ];
 
 /** Brings the database up to `target` migrations. Tests pass a lower target to build an old database. */

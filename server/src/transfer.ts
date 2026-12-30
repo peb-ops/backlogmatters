@@ -324,7 +324,7 @@ export function importCsv(store: Store, projectId: number, userId: number, conte
   // Jira repeats the Labels column once per label.
   const labelColumns = names.flatMap((n, i) => (COLUMNS.labels.includes(n) ? [i] : []));
 
-  return store.transaction(() => {
+  return store.importTransaction(() => {
     const imp = new Importer(store, projectId, userId, accounts);
     const idByKey = new Map<string, number>();
     const blockedBy: [number, string][] = [];
@@ -470,7 +470,7 @@ export function importJson(store: Store, projectId: number, userId: number, cont
   if (!parsed.success) throw new HttpError(400, 'This is not a BacklogMatters export file');
   const file = parsed.data;
 
-  return store.transaction(() => {
+  return store.importTransaction(() => {
     // An older file's default statuses are the project's current ones, unless either side uses both names.
     const has = (list: { name: string }[], name: string) => list.some((s) => s.name.trim().toLowerCase() === name.toLowerCase());
     const current = store.listStatuses(projectId);
