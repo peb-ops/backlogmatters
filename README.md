@@ -13,6 +13,7 @@ Local-first backlog management for small teams: plan the work in a ranked backlo
 - **Search:** find items in all your projects by word, item key, label, status or assignee.
 - **Import / export:** CSV (including Jira and Trello column names, assignee and labels) and a full-fidelity JSON file with
   statuses, boards, labels, comments and history. Both keep tasks in their stories; in CSV, the `Story` column holds the story's key.
+- **Webhooks:** tell another program about changes in a project; see below.
 - **Backup:** download the whole database as one file, from the Projects page (or the administration page when accounts are on).
 - **Accounts (optional, off by default):** administrator, manager and viewer roles, per-project sharing, and an administration page.
 
@@ -125,6 +126,27 @@ labels and dependencies. Fields in v1 responses are not renamed or removed. Othe
   `label`, `status` and `assignee` take a whole name. For example: `/search?q=checkout&status=Ready%20to%20start`.
 
 `docs/api-guide.md` has PowerShell examples, from creating a project to running a sprint.
+
+## Webhooks
+
+A project can call one address when something changes. Set it under Settings → Webhook, which also shows the signing secret and the
+latest deliveries. With sign-in on, only administrators see it, because it makes the server call addresses on its own network.
+
+Each event is a `POST` with a JSON body: `type`, `timestamp` and `data`. `data` has the project key in `project`, and:
+
+| `type` | Also in `data` |
+| --- | --- |
+| `item.created`, `item.updated`, `item.deleted` | `item` |
+| `comment.added` | `item`, `comment` |
+| `sprint.started`, `sprint.completed` | `sprint` |
+
+- Requests are signed as described at [standardwebhooks.com](https://www.standardwebhooks.com), which has libraries to check them:
+  headers `webhook-id`, `webhook-timestamp` and `webhook-signature`.
+- Answer with a 2xx status within 10 seconds. Anything else, including a redirect, is tried again after 1, 5, 30 and 120 minutes.
+- An event can arrive twice or out of order. A repeat has the same `webhook-id`.
+- Imports send no events. Finished deliveries are kept for 7 days.
+- When BacklogMatters runs in Docker, `localhost` is the container itself. Use `http://host.docker.internal:<port>` for a program on
+  the same PC.
 
 ## AI assistants (MCP)
 

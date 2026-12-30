@@ -6,6 +6,7 @@ import type { ImportResult, Label, MemberRole, Status, StatusCategory, UserSumma
 import { api } from '../api';
 import type { ProjectCtx } from '../board';
 import { Field, Modal } from '../ui';
+import { Webhook } from './Webhook';
 
 const CATEGORY_LABEL: Record<StatusCategory, string> = { todo: 'To do', in_progress: 'In progress', done: 'Done' };
 
@@ -16,6 +17,7 @@ export function Settings({ ctx }: { ctx: ProjectCtx }) {
       <Labels ctx={ctx} />
       <Transfer ctx={ctx} />
       {!ctx.accounts && <Backup />}
+      {ctx.user.role === 'admin' && <Webhook projectId={ctx.board.project.id} />}
       {ctx.isOwner ? (
         <>
           <Details ctx={ctx} />

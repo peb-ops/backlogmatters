@@ -2,7 +2,7 @@ import express, { type Request, type Router } from 'express';
 import { z } from 'zod';
 import { MAX_FILE_BYTES, wouldCreateCycle } from '../../../shared/logic';
 import type { Access, Item, Project, Status } from '../../../shared/types';
-import { HttpError, requireAccounts, requireUser } from '../auth';
+import { HttpError, refuseTokens, requireAccounts, requireAdmin, requireUser } from '../auth';
 import type { ItemInput, Store } from '../store';
 import { exportCsv, exportJson, importCsv, importJson } from '../transfer';
 
@@ -77,6 +77,13 @@ const boardConfig = z.object({
     .partial()
     .strict(),
 });
+
+const webhookUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine((s) => URL.canParse(s) && /^https?:$/.test(new URL(s).protocol), 'Enter an address that starts with http:// or https://')
+  .refine((s) => !URL.canParse(s) || !(new URL(s).username || new URL(s).password), 'Leave the user name and password out of the address');
 
 const labelName = z.string().trim().min(1, 'Label names need 1 to 30 characters').max(30, 'Label names need 1 to 30 characters');
 // Duplicates that differ only in case collapse to the first spelling.
@@ -603,6 +610,28 @@ export function projectRoutes(r: Router, internal: Router, store: Store, account
     const blocked = store.getItem(param(req));
     project(req, blocked?.projectId, 'editor');
     store.removeDependency(param(req, 'blockerId'), blocked!.id);
+    res.status(204).end();
+  });
+
+  // ---- webhook ----
+
+  // Administrators only, because it makes the server call addresses on its own network. With accounts off the local user is one.
+  internal.use('/projects/:id/webhook', refuseTokens, requireAdmin);
+
+  internal.get('/projects/:id/webhook', (req, res) => {
+    const p = project(req, param(req));
+    const webhook = store.getWebhook(p.id);
+    res.json(webhook ? { ...webhook, deliveries: store.listDeliveries(p.id) } : null);
+  });
+
+  internal.put('/projects/:id/webhook', (req, res) => {
+    const p = project(req, param(req));
+    store.setWebhook(p.id, z.object({ url: webhookUrl }).parse(req.body).url);
+    res.status(204).end();
+  });
+
+  internal.delete('/projects/:id/webhook', (req, res) => {
+    store.setWebhook(project(req, param(req)).id, null);
     res.status(204).end();
   });
 

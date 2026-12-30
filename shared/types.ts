@@ -45,6 +45,30 @@ export interface AccessToken {
   expiresAt: string | null;
 }
 
+export type WebhookEvent = 'item.created' | 'item.updated' | 'item.deleted' | 'comment.added' | 'sprint.started' | 'sprint.completed';
+
+/** One event sent, or still to be sent, to the webhook of a project. */
+export interface WebhookDelivery {
+  id: number;
+  type: WebhookEvent;
+  /** The item key or the sprint name. */
+  subject: string;
+  at: string;
+  attempts: number;
+  /** When it is tried next; null once it was sent or given up on. */
+  nextAt: string | null;
+  sentAt: string | null;
+  /** The outcome of the last attempt, such as "HTTP 500". */
+  result: string | null;
+}
+
+export interface WebhookSettings {
+  url: string;
+  secret: string;
+  /** Newest first. */
+  deliveries: WebhookDelivery[];
+}
+
 export interface AuthState {
   /** Feature flag: whether sign-in, user management and the administration page are switched on. */
   accounts: boolean;

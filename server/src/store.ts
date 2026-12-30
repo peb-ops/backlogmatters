@@ -29,6 +29,8 @@ import type {
   Status,
   User,
   UserSummary,
+  WebhookDelivery,
+  WebhookEvent,
 } from '../../shared/types';
 
 const USER = `u.id, u.username, u.display_name AS displayName, u.role, u.disabled, u.created_at AS createdAt`;
@@ -65,8 +67,6 @@ const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
 
 const ITEM_KEY = `(SELECT p.key FROM projects p WHERE p.id = items.project_id) || '-' || items.number`;
 const ITEM_ARCHIVED = `(SELECT p.archived FROM projects p WHERE p.id = items.project_id)`;
-
-type WebhookEvent = 'item.created' | 'item.updated' | 'item.deleted' | 'comment.added' | 'sprint.started' | 'sprint.completed';
 
 export interface Delivery {
   id: number;
@@ -137,6 +137,16 @@ export class Store {
         .prepare('INSERT INTO webhooks (project_id, url, secret) VALUES (?, ?, ?) ON CONFLICT (project_id) DO UPDATE SET url = excluded.url')
         .run(projectId, url, `whsec_${randomBytes(32).toString('base64')}`);
     });
+  }
+
+  listDeliveries(projectId: number): WebhookDelivery[] {
+    return this.db
+      .prepare(
+        `SELECT id, type, at, attempts, next_at AS nextAt, sent_at AS sentAt, result,
+           COALESCE(json_extract(payload, '$.project') || '-' || json_extract(payload, '$.item.number'), json_extract(payload, '$.sprint.name')) AS subject
+         FROM events WHERE project_id = ? ORDER BY id DESC LIMIT 20`,
+      )
+      .all(projectId) as WebhookDelivery[];
   }
 
   projectsToSend(): number[] {

@@ -1,6 +1,7 @@
 // The item dialog. Every step makes its own item, so any step can run alone.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import { drag } from './harness.mjs';
 
 export async function ticket({ page, base, step }) {
@@ -526,6 +527,56 @@ export async function ticket({ page, base, step }) {
       assert.ok(await add.evaluate((b) => b === document.activeElement), 'the focus is lost after deleting');
       const left = await api('GET', `/projects/${project.id}/items/${id}/attachments`);
       assert.deepEqual(left.map((f) => f.name), ['Café plan.html', 'small.txt', 'offline.txt']);
+    },
+    { expectErrors: true },
+  );
+
+  await step(
+    'a webhook is set up in Settings, and its deliveries show what happened',
+    async () => {
+      const hooked = await api('POST', '/projects', { name: 'Hooked', key: 'HOO' });
+      let status = 204;
+      const receiver = http.createServer((req, res) => req.resume().on('end', () => res.writeHead(status).end()));
+      await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+      try {
+        await page.goto(`${base}/#/p/${hooked.id}/settings`);
+        const card = page.getByRole('region', { name: 'Webhook' });
+        const address = card.getByLabel('Address');
+        await address.fill('ftp://example.com');
+        await address.press('Enter');
+        await card.getByRole('alert').getByText('starts with http:// or https://').waitFor({ timeout: 3000 });
+        await address.fill(`http://127.0.0.1:${receiver.address().port}/hook`);
+        await address.press('Enter');
+        await card.getByText('Nothing sent yet.').waitFor({ timeout: 3000 });
+        assert.match(await card.getByLabel('Signing secret').inputValue(), /^whsec_/);
+
+        const shows = async (row) => {
+          for (let i = 0; i < 20 && !(await card.getByRole('row', { name: row }).count()); i++) {
+            await page.waitForTimeout(250);
+            await card.getByRole('button', { name: 'Refresh' }).click();
+          }
+          assert(await card.getByRole('row', { name: row }).count(), `no row ${row}: ${await card.innerText()}`);
+        };
+        await api('POST', `/projects/${hooked.id}/items`, { title: 'Works' });
+        await shows(/Item created HOO-1 .*Sent/);
+        status = 500;
+        await api('POST', `/projects/${hooked.id}/releases`, { name: 'S'.repeat(100), status: 'active' });
+        await shows(/Sprint started S+ .*HTTP 500.*Trying again/);
+
+        await page.setViewportSize({ width: 390, height: 800 });
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+        assert(wide <= 390, `content is ${wide} wide`);
+        await page.setViewportSize({ width: 1400, height: 900 });
+
+        page.once('dialog', (d) => d.accept());
+        await card.getByRole('button', { name: 'Remove' }).click();
+        await card.getByLabel('Signing secret').waitFor({ state: 'detached', timeout: 3000 });
+        assert.equal(await address.inputValue(), '');
+      } finally {
+        await page.setViewportSize({ width: 1400, height: 900 });
+        receiver.closeAllConnections();
+        receiver.close();
+      }
     },
     { expectErrors: true },
   );

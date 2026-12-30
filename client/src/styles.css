@@ -378,6 +378,7 @@ footer {
   margin: 12px 0 0;
 }
 
+.deliveries td:not(:nth-child(2)),
 .tokens-card td:first-child {
   overflow-wrap: anywhere;
 }
