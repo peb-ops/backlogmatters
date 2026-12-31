@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { User } from '../../../shared/types';
 import { api, useAction } from '../api';
 import { ErrorNote, Field } from '../ui';
+import { ROLES } from './Admin';
 import { Tokens } from './Tokens';
 
 export function Setup({ onDone }: { onDone: () => void }) {
@@ -75,12 +76,14 @@ export function Account({ user }: { user: User }) {
     }
   };
   return (
-    <>
-      <form className="card narrow" onSubmit={submit}>
+    <div className="account">
+      <div className="heading">
         <h1>{user.displayName}</h1>
-        <p className="muted">
-          Signed in as {user.username} ({user.role}).
-        </p>
+        <span className="muted">
+          Signed in as {user.username} ({ROLES[user.role]})
+        </span>
+      </div>
+      <form className="card" onSubmit={submit}>
         <h2>Change password</h2>
         <p className="muted">This signs out your other devices and stops all your access tokens.</p>
         <Field label="Current password">
@@ -97,6 +100,6 @@ export function Account({ user }: { user: User }) {
       </form>
       {/* A password change removes the tokens, so the list loads again. */}
       <Tokens key={changes} />
-    </>
+    </div>
   );
 }

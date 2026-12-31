@@ -6,7 +6,7 @@ import { drag } from './harness.mjs';
 const PAGES = ['backlog', 'board', 'map', 'plan', 'epics', 'health', 'settings'];
 
 /** Runs in the page: every visible text with less than 4.5:1 contrast. Disabled controls are left out, as in WCAG. */
-function lowContrast() {
+export function lowContrast() {
   const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   // Drawing the colour turns every notation, also color-mix, into plain numbers.
   const rgba = (colour) => {
@@ -55,7 +55,7 @@ function lowContrast() {
 }
 
 /** Runs in the page: buttons, fields and menus that are not 36 px high. Links, cards and row headings are no such controls. */
-function oddHeights() {
+export function oddHeights() {
   const skip = '[type=checkbox], [type=radio], [type=color], [type=file], .link, .chip *, .menu-list *, .card-item *, .swatches *, .pill, .epic-bar';
   return [...document.querySelectorAll('button, .button, input, select')]
     .filter((el) => !el.matches(skip) && el.checkVisibility() && Math.abs(el.getBoundingClientRect().height - 36) > 0.5)
@@ -63,7 +63,7 @@ function oddHeights() {
 }
 
 /** Runs in the page: targets smaller than 44 px. A checkbox counts with its label, and links inside a sentence are left out, as in WCAG. */
-function smallTargets() {
+export function smallTargets() {
   return [...document.querySelectorAll('button, a[href], input, select, textarea, summary')]
     .filter((el) => el.checkVisibility() && !el.closest('p'))
     .map((el) => [el, (el.matches('[type=checkbox], [type=radio]') && el.closest('label')) || el])
@@ -73,7 +73,7 @@ function smallTargets() {
 }
 
 /** Runs in the page: buttons and tabs that are narrower than their own text, so that it runs into the next one. */
-function squeezed() {
+export function squeezed() {
   return [...document.querySelectorAll('button, .button, .sidebar a, .topbar a')]
     .filter((el) => el.checkVisibility() && getComputedStyle(el).overflowX === 'visible' && el.scrollWidth > el.clientWidth + 1)
     .map((el) => `squeezed ${el.tagName.toLowerCase()}.${el.className} "${el.textContent.trim().slice(0, 25)}"`);

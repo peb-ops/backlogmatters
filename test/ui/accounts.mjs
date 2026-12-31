@@ -1,7 +1,25 @@
 // Screens that exist only with accounts on: setup, administration, sharing, account, sign-in, and a viewer's read-only view.
+import path from 'node:path';
+import { lowContrast, oddHeights, smallTargets, squeezed } from './design.mjs';
 import { assert } from './harness.mjs';
 
-export async function accounts({ page, base, step }) {
+/** Pictures of a page in light and dark, wide and narrow, with everything that is hard to read, uneven or too wide. */
+async function look(page, name, outDir) {
+  const found = [];
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    for (const width of [390, 1366]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({ path: path.join(outDir, `${name}-${colorScheme}-${width}.png`), fullPage: true });
+      found.push(...(await page.evaluate(lowContrast)), ...(await page.evaluate(oddHeights)));
+      // Also inside the cards, where a table used to scroll by itself.
+      found.push(...(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.card')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.className || 'page'} scrolls sideways`))));
+    }
+  }
+  assert(!found.length, `${name}: ${[...new Set(found)].join('; ')}`);
+}
+
+export async function accounts({ page, base, step, outDir }) {
   const modal = page.locator('.modal');
   const signIn = async (username, password) => {
     const fields = page.locator('input:not([type=checkbox])');
@@ -14,6 +32,7 @@ export async function accounts({ page, base, step }) {
   await step('first-run setup creates the administrator', async () => {
     await page.goto(base);
     await page.getByText('Create the administrator account').waitFor({ timeout: 5000 });
+    await look(page, 'setup', outDir);
     const fields = page.locator('input');
     await fields.nth(0).fill('Admin Person');
     await fields.nth(1).fill('admin');
@@ -148,6 +167,36 @@ export async function accounts({ page, base, step }) {
     },
     { expectErrors: true },
   );
+
+  await step('sign-in, account and administration have the shared look', async () => {
+    // So the table of tokens is looked at too.
+    const made = await page.evaluate(() => fetch('/api/auth/tokens', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'bm' }, body: JSON.stringify({ name: 'Report that runs every night', readOnly: false, expiresInDays: 90 }) }).then((r) => r.ok));
+    assert(made, 'no token was made');
+    const browser = page.context().browser();
+    const signedIn = await page.context().storageState();
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+    for (const [name, hash, ready, storageState] of [
+      ['sign-in', '#/', 'Stay signed in on this PC', undefined],
+      ['account', '#/account', 'Access tokens', signedIn],
+      ['administration', '#/admin', 'All projects', signedIn],
+    ]) {
+      for (const options of [{}, phone]) {
+        const context = await browser.newContext({ ...options, storageState });
+        try {
+          const on = await context.newPage();
+          await on.goto(`${base}/${hash}`);
+          await on.getByText(ready).first().waitFor({ timeout: 5000 });
+          await on.waitForLoadState('networkidle');
+          if (options === phone) {
+            const small = [...(await on.evaluate(smallTargets)), ...(await on.evaluate(squeezed))];
+            assert(!small.length, `${name} by touch: ${small.join('; ')}`);
+          } else await look(on, name, outDir);
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  });
 
   await step(
     'sign out returns to the project list; a wrong password is refused',

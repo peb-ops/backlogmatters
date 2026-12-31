@@ -3,7 +3,7 @@ import type { Project, Role, User } from '../../../shared/types';
 import { api, useAction } from '../api';
 import { ErrorNote, Field, Modal } from '../ui';
 
-const ROLES: Record<Role, string> = { admin: 'Administrator', manager: 'Manager', viewer: 'Viewer' };
+export const ROLES: Record<Role, string> = { admin: 'Administrator', manager: 'Manager', viewer: 'Viewer' };
 
 export function Admin({ user: me }: { user: User }) {
   const [users, setUsers] = useState<User[]>([]);
@@ -38,7 +38,7 @@ export function Admin({ user: me }: { user: User }) {
           </button>
         </header>
         <p className="muted">Administrators manage people and see every project. Managers create and own projects. Viewers can only read.</p>
-        <table>
+        <table className="stacked">
           <thead>
             <tr>
               <th>Name</th>
@@ -79,7 +79,7 @@ export function Admin({ user: me }: { user: User }) {
         <h2>All projects</h2>
         {projects.length === 0 && <p className="muted">No projects yet.</p>}
         {projects.length > 0 && (
-          <table>
+          <table className="stacked">
             <thead>
               <tr>
                 <th>Project</th>
