@@ -605,4 +605,53 @@ export async function design({ page, base, step, outDir }) {
     const wide = await kanban.boundingBox();
     assert(wide.x + wide.width >= 2200 - 60, `the board ends at ${wide.x + wide.width} px`);
   });
+
+  await step('the facts of an item are grouped, fit the screen and save by keyboard', async () => {
+    const plain = await make('Plain item', { type: 'task' });
+    await page.setViewportSize({ width: 1366, height: 850 });
+    await visit(['plain', `#/p/${id}/backlog/${plain.id}`, '.modal']);
+    const facts = await page.locator('.fact').evaluateAll((all) =>
+      all.map((el) => {
+        const [name, value] = [el.children[0].getBoundingClientRect(), el.children[1].getBoundingClientRect()];
+        return { name: el.children[0].textContent, bottom: el.getBoundingClientRect().bottom, beside: value.left >= name.right - 1 && Math.abs(value.top - name.top) < 10 };
+      }),
+    );
+    assert.deepEqual(facts.map((f) => f.name), ['Status', 'Assignee', 'Priority', 'Urgency', 'Size', 'Due date', 'Release', 'Epic', 'Story', 'Type', 'Labels', 'Blocked by']);
+    assert.deepEqual(facts.filter((f) => !f.beside || f.bottom > 850), []);
+    assert.equal(await page.locator('.fact-group').count(), 3);
+
+    const modal = page.locator('.modal');
+    const field = (name) => modal.locator('.fact', { has: page.locator('span', { hasText: new RegExp(`^${name}$`) }) }).locator('select, input, .menu > button').first();
+    const get = async () => (await (await fetch(`${base}/api/projects/${id}/board`)).json()).items.find((i) => i.id === plain.id);
+    const before = await get();
+    const fields = { Status: 'statusId', Assignee: 'assigneeName', Priority: 'moscow', Urgency: 'urgency', Size: 'effort', 'Due date': 'dueDate', Release: 'releaseId', Epic: 'epicId', Story: 'storyId', Type: 'type', Labels: 'labelIds' };
+    for (const [name, key] of Object.entries(fields)) {
+      if (name === 'Due date') {
+        // Reached with Tab, as an empty date once lost its focus right away.
+        await field('Size').focus();
+        await page.keyboard.press('Tab');
+      } else await field(name).focus();
+      if (['Priority', 'Urgency', 'Size'].includes(name)) {
+        await page.keyboard.press('Enter');
+        await modal.getByRole('menuitemradio').first().waitFor();
+        // The menu starts on the present value, "Not set".
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+      } else if (name === 'Assignee') await page.keyboard.type('Robin');
+      else if (name === 'Due date') await page.keyboard.type('10102030');
+      else if (name === 'Labels') await page.keyboard.type('new label');
+      else await page.keyboard.press('ArrowDown');
+      // Typed values are saved when their field is left.
+      if (['Assignee', 'Due date'].includes(name)) await field('Status').focus();
+      if (name === 'Labels') await page.keyboard.press('Enter');
+      let now;
+      for (let i = 0; i < 30; i++) {
+        now = await get();
+        if (JSON.stringify(now[key]) !== JSON.stringify(before[key])) break;
+        await page.waitForTimeout(100);
+      }
+      assert.notDeepEqual(now[key], before[key], `${name} is not saved`);
+    }
+    await page.screenshot({ path: path.join(outDir, 'facts.png') });
+  });
 }

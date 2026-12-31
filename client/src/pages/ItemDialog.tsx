@@ -187,158 +187,164 @@ export function ItemDialog({ ctx, item, onClose }: { ctx: ProjectCtx; item: Item
       </div>
 
       <fieldset className="facts" disabled={!canEdit}>
-        <Fact label="Status">
-          <select className="status" disabled={tasks.length > 0} value={form.statusId} onChange={(e) => save({ statusId: Number(e.target.value) })}>
-            {board.statuses.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          {tasks.length > 0 && <small>Follows its tasks</small>}
-        </Fact>
-        <Fact label="Assignee">
-          {ctx.accounts ? (
-            <select value={form.assigneeId ?? ''} onChange={(e) => save({ assigneeId: toNumber(e.target.value) })}>
-              <option value="">Not set</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.displayName}
+        <div className="fact-group">
+          <Fact label="Status">
+            <select className="status" disabled={tasks.length > 0} value={form.statusId} onChange={(e) => save({ statusId: Number(e.target.value) })}>
+              {board.statuses.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
                 </option>
               ))}
             </select>
-          ) : (
-            <>
-              <input
-                list="assignee-names"
-                maxLength={60}
-                placeholder="Not set"
-                value={form.assigneeName ?? ''}
-                onChange={(e) => type({ assigneeName: e.target.value })}
-                {...typing('assigneeName')}
-              />
-              <datalist id="assignee-names">
-                {usedNames.map((n) => (
-                  <option key={n} value={n} />
-                ))}
-              </datalist>
-            </>
-          )}
-        </Fact>
-        <MenuFact
-          label="Priority"
-          value={form.moscow}
-          onPick={(moscow) => save({ moscow })}
-          options={MOSCOW.map((m) => ({ value: m, label: MOSCOW_LABEL[m], about: MOSCOW_ABOUT[m], className: `moscow-${m}` }))}
-        />
-        <MenuFact
-          label="Urgency"
-          value={form.urgency}
-          onPick={(urgency) => save({ urgency })}
-          options={URGENCIES.map((u) => ({ value: u, label: URGENCY_LABEL[u], about: URGENCY_ABOUT[u] }))}
-        />
-        <MenuFact
-          label="Size"
-          value={size?.name ?? null}
-          onPick={(name) => save({ effort: SIZES.find((s) => s.name === name)?.points ?? null })}
-          options={SIZES.map((s) => ({ value: s.name, label: s.name, about: s.about }))}
-        />
-        <Fact label="Due date">
-          {/* Typed, because the browser reports years such as 0002 while one is being entered. */}
-          <input
-            type="date"
-            className={form.dueDate ? '' : 'unset'}
-            value={form.dueDate ?? ''}
-            onChange={(e) => type({ dueDate: e.target.value || null })}
-            {...typing('dueDate')}
-          />
-          {form.dueDate && <small>{dueHint}</small>}
-        </Fact>
-        <Fact label="Release">
-          <select value={form.releaseId ?? ''} onChange={(e) => save({ releaseId: toNumber(e.target.value) })}>
-            <option value="">Not set</option>
-            {board.releases.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </Fact>
-        <Fact label="Epic">
-          <select value={form.epicId ?? ''} onChange={(e) => save({ epicId: toNumber(e.target.value) })}>
-            <option value="">Not set</option>
-            {board.epics.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.title}
-              </option>
-            ))}
-          </select>
-        </Fact>
-        {form.type !== 'story' && (
-          <Fact label="Story">
-            <select value={form.storyId ?? ''} onChange={(e) => save({ storyId: toNumber(e.target.value) })}>
-              <option value="">Not set</option>
-              {board.items
-                .filter((i) => i.type === 'story' && i.id !== item.id)
-                .map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {ctx.itemKey(i)} {i.title}
+            {tasks.length > 0 && <small>Follows its tasks</small>}
+          </Fact>
+          <Fact label="Assignee">
+            {ctx.accounts ? (
+              <select value={form.assigneeId ?? ''} onChange={(e) => save({ assigneeId: toNumber(e.target.value) })}>
+                <option value="">Not set</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.displayName}
                   </option>
                 ))}
-            </select>
+              </select>
+            ) : (
+              <>
+                <input
+                  list="assignee-names"
+                  maxLength={60}
+                  placeholder="Not set"
+                  value={form.assigneeName ?? ''}
+                  onChange={(e) => type({ assigneeName: e.target.value })}
+                  {...typing('assigneeName')}
+                />
+                <datalist id="assignee-names">
+                  {usedNames.map((n) => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
+              </>
+            )}
           </Fact>
-        )}
-        <Fact label="Type">
-          {/* A story cannot be part of another story. */}
-          <select
-            disabled={tasks.length > 0}
-            value={form.type}
-            onChange={(e) => save({ type: e.target.value as ItemType, ...(e.target.value === 'story' && item.storyId != null && { storyId: null }) })}
-          >
-            {Object.entries(TYPE_LABEL).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          {tasks.length > 0 && <small>Fixed while it has tasks</small>}
-        </Fact>
-        <Fact label="Labels">
-          <TokenInput label="Labels" values={form.labels} suggestions={board.labels.map((l) => l.name)} onChange={(labels) => save({ labels })} max={10} />
-        </Fact>
-        <div className="fact">
-          <span>Blocked by</span>
-          {blockers.map((b) => (
-            <div key={b.id} className="blocker">
-              <span className={b.category === 'done' ? 'struck' : ''}>
-                {ctx.itemKey(b)} {b.title}
-              </span>
-              {canEdit && (
-                <button
-                  type="button"
-                  className="ghost"
-                  aria-label={`Remove blocker ${ctx.itemKey(b)}`}
-                  onClick={() => ctx.run(() => api('DELETE', `/items/${item.id}/dependencies/${b.id}`))}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          ))}
-          {(blockers.length === 0 || (canEdit && candidates.length > 0)) && (
-            <select
-              value=""
-              aria-label="Add a blocker"
-              onChange={(e) => ctx.run(() => api('POST', `/items/${item.id}/dependencies`, { blockerId: Number(e.target.value) }))}
-            >
-              <option value="">{blockers.length ? 'Add another…' : 'Nothing'}</option>
-              {candidates.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {ctx.itemKey(c)} {c.title}
+        </div>
+        <div className="fact-group">
+          <MenuFact
+            label="Priority"
+            value={form.moscow}
+            onPick={(moscow) => save({ moscow })}
+            options={MOSCOW.map((m) => ({ value: m, label: MOSCOW_LABEL[m], about: MOSCOW_ABOUT[m], className: `moscow-${m}` }))}
+          />
+          <MenuFact
+            label="Urgency"
+            value={form.urgency}
+            onPick={(urgency) => save({ urgency })}
+            options={URGENCIES.map((u) => ({ value: u, label: URGENCY_LABEL[u], about: URGENCY_ABOUT[u] }))}
+          />
+          <MenuFact
+            label="Size"
+            value={size?.name ?? null}
+            onPick={(name) => save({ effort: SIZES.find((s) => s.name === name)?.points ?? null })}
+            options={SIZES.map((s) => ({ value: s.name, label: s.name, about: s.about }))}
+          />
+          <Fact label="Due date">
+            {/* Typed, because the browser reports years such as 0002 while one is being entered. */}
+            <input
+              type="date"
+              className={form.dueDate ? '' : 'unset'}
+              value={form.dueDate ?? ''}
+              onChange={(e) => type({ dueDate: e.target.value || null })}
+              {...typing('dueDate')}
+            />
+            {form.dueDate && <small>{dueHint}</small>}
+          </Fact>
+        </div>
+        <div className="fact-group">
+          <Fact label="Release">
+            <select value={form.releaseId ?? ''} onChange={(e) => save({ releaseId: toNumber(e.target.value) })}>
+              <option value="">Not set</option>
+              {board.releases.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
                 </option>
               ))}
             </select>
+          </Fact>
+          <Fact label="Epic">
+            <select value={form.epicId ?? ''} onChange={(e) => save({ epicId: toNumber(e.target.value) })}>
+              <option value="">Not set</option>
+              {board.epics.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.title}
+                </option>
+              ))}
+            </select>
+          </Fact>
+          {form.type !== 'story' && (
+            <Fact label="Story">
+              <select value={form.storyId ?? ''} onChange={(e) => save({ storyId: toNumber(e.target.value) })}>
+                <option value="">Not set</option>
+                {board.items
+                  .filter((i) => i.type === 'story' && i.id !== item.id)
+                  .map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {ctx.itemKey(i)} {i.title}
+                    </option>
+                  ))}
+              </select>
+            </Fact>
           )}
+          <Fact label="Type">
+            {/* A story cannot be part of another story. */}
+            <select
+              disabled={tasks.length > 0}
+              value={form.type}
+              onChange={(e) => save({ type: e.target.value as ItemType, ...(e.target.value === 'story' && item.storyId != null && { storyId: null }) })}
+            >
+              {Object.entries(TYPE_LABEL).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            {tasks.length > 0 && <small>Fixed while it has tasks</small>}
+          </Fact>
+          <Fact label="Labels">
+            <TokenInput label="Labels" values={form.labels} suggestions={board.labels.map((l) => l.name)} onChange={(labels) => save({ labels })} max={10} />
+          </Fact>
+          <div className="fact">
+            <span>Blocked by</span>
+            {blockers.map((b) => (
+              <div key={b.id} className="blocker">
+                <span className={b.category === 'done' ? 'struck' : ''}>
+                  {ctx.itemKey(b)} {b.title}
+                </span>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    aria-label={`Remove blocker ${ctx.itemKey(b)}`}
+                    onClick={() => ctx.run(() => api('DELETE', `/items/${item.id}/dependencies/${b.id}`))}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+            {(blockers.length === 0 || (canEdit && candidates.length > 0)) && (
+              <select
+                value=""
+                aria-label="Add a blocker"
+                onChange={(e) => ctx.run(() => api('POST', `/items/${item.id}/dependencies`, { blockerId: Number(e.target.value) }))}
+              >
+                <option value="">{blockers.length ? 'Add another…' : 'Nothing'}</option>
+                {candidates.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {ctx.itemKey(c)} {c.title}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
       </fieldset>
 
