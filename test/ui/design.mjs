@@ -1,6 +1,7 @@
 // The look of the main pages, with one project that shows every kind of chip and row.
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { drag } from './harness.mjs';
 
 const PAGES = ['backlog', 'board', 'map', 'plan', 'epics', 'health', 'settings'];
 
@@ -438,5 +439,56 @@ export async function design({ page, base, step, outDir }) {
     assert.deepEqual(await shown(), ['Trip', 'Loose task']);
     await page.getByLabel('Show done').check();
     assert.deepEqual(await shown(), ['Trip', 'Old story', 'Loose task']);
+  });
+
+  await step('a story moves with its tasks in the Backlog', async () => {
+    const p = await api('POST', '/projects', { name: 'Ranking', key: 'RAN' });
+    const board = async () => (await fetch(`${base}/api/projects/${p.id}/board`)).json();
+    const done = (await board()).statuses.find((s) => s.category === 'done').id;
+    const add = (title, more) => api('POST', `/projects/${p.id}/items`, { title, ...more });
+    const a = await add('A', { type: 'story' });
+    const b = await add('B', { type: 'story' });
+    await add('a1', { storyId: a.id });
+    await add('b1', { storyId: b.id });
+    await add('hidden', { type: 'task', statusId: done });
+    await add('a2', { storyId: a.id });
+    await add('loose', { type: 'task' });
+    const ranking = async () => (await board()).items.sort((x, y) => x.rank - y.rank).map((i) => i.title).join(' ');
+    const ranked = async (expected, how) => {
+      for (let i = 0; i < 30 && (await ranking()) !== expected; i++) await page.waitForTimeout(100);
+      assert.equal(await ranking(), expected, how);
+      await page.waitForLoadState('networkidle');
+    };
+    const handle = (title) => page.getByRole('button', { name: `Reorder ${title}`, exact: true });
+    const start = await ranking();
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await visit(['ranking', `#/p/${p.id}/backlog`, 'ol.rows li']);
+    await page.getByRole('button', { name: /^Tasks of A:/ }).click();
+    assert.equal(start, 'A B a1 b1 hidden a2 loose');
+    await ranked(start, 'opening the Backlog changed the order');
+
+    await drag(page, handle('B'), handle('A'));
+    await ranked('B b1 A a1 hidden a2 loose', 'dragging a story');
+    await drag(page, handle('a2'), handle('a1'));
+    await ranked('B b1 A a2 hidden a1 loose', 'dragging a task');
+    await drag(page, handle('a2'), handle('B'));
+    await page.waitForTimeout(300);
+    assert(!(await ranking()).startsWith('a2'), 'a task left its story');
+
+    await visit(['ranking', `#/p/${p.id}/backlog`, 'ol.rows li']);
+    const before = await ranking();
+    await page.locator('ol.rows > li', { hasText: 'loose' }).getByRole('button', { name: 'Move to top' }).click();
+    await ranked(`loose B b1 A hidden ${before.split(' ').filter((t) => /^a/.test(t)).join(' ')}`, 'moving to the top');
+
+    await handle('loose').focus();
+    for (const key of ['Space', 'ArrowDown', 'Space']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(300);
+    }
+    await ranked(`B b1 loose A hidden ${before.split(' ').filter((t) => /^a/.test(t)).join(' ')}`, 'moving by keyboard');
+
+    await page.getByLabel('Sort').selectOption('score');
+    assert.equal(await page.getByRole('button', { name: /^Reorder/, disabled: false }).count(), 0, 'dragging is on in the suggested order');
+    assert.equal(await page.getByRole('button', { name: 'Move to top' }).count(), 0, 'Move to top is on in the suggested order');
   });
 }
