@@ -47,6 +47,7 @@ export async function singleUser({ page, base, step, outDir }) {
     await modal.locator('input').nth(1).fill('WS');
     await page.getByRole('button', { name: 'Create project' }).click();
     await page.locator('.sidebar').waitFor({ timeout: 5000 });
+    await tab('Backlog');
   });
 
   const titles = ['Checkout page', 'Payment provider integration', 'Order emails', 'Wishlist', 'Dark mode', 'Gift cards'];

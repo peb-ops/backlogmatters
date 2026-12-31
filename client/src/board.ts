@@ -55,3 +55,20 @@ export const initials = (name: string) =>
 
 /** Total size of some of a project's items. `all` is every item of the project, to tell which stories have tasks. */
 export const points = (items: Item[], all: Item[]) => counted(items, all).reduce((sum, i) => sum + (i.effort ?? 0), 0);
+
+/** Choices kept in this browser. A browser can refuse to store anything; the app then works without them. */
+export function recall(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Nothing to do: see above.
+  }
+}

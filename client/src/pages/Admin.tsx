@@ -92,7 +92,7 @@ export function Admin({ user: me }: { user: User }) {
               {projects.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <a href={`#/p/${p.id}/backlog`}>
+                    <a href={`#/p/${p.id}`}>
                       {p.key} · {p.name}
                     </a>
                   </td>

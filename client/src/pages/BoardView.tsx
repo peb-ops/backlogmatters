@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { buildLanes, columnKind, groupByColumn, laneKey, matchesFilter, moveInRanking, sizeOf, statusOnDrop, type ColumnKind, type Lane } from '../../../shared/logic';
 import type { BoardColumn, Item } from '../../../shared/types';
 import { api } from '../api';
-import { type ProjectCtx } from '../board';
+import { recall, remember, type ProjectCtx } from '../board';
 import { Avatar, ErrorNote, Field, LabelChips, Modal, MoscowChip, progressText } from '../ui';
 import { BoardConfig, NewBoard, useSave } from './BoardConfig';
 import { NoSprint, SprintBar } from './Sprint';
@@ -46,7 +46,7 @@ const collisions: CollisionDetection = (args) => {
 export function BoardView({ ctx }: { ctx: ProjectCtx }) {
   const { board, canEdit } = ctx;
   const storageKey = `bm.board.${board.project.id}`;
-  const [chosen, setChosen] = useState(() => Number(localStorage.getItem(storageKey)));
+  const [chosen, setChosen] = useState(() => Number(recall(storageKey)));
   const [dialog, setDialog] = useState<'new' | 'configure' | 'story' | null>(null);
   const current = board.boards.find((b) => b.id === chosen) ?? board.boards[0];
   // Quick filters are not saved and reset when switching boards.
@@ -59,7 +59,7 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
     setOnlyBugs(false);
   };
   const choose = (id: number) => {
-    localStorage.setItem(storageKey, String(id));
+    remember(storageKey, String(id));
     setChosen(id);
     clearQuick();
   };
@@ -77,8 +77,8 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
   const quickActive = onlyMine || onlyBugs || search.trim() !== '';
   // Only choices that differ from the default are kept, so other work still folds when it is finished.
   const foldsKey = `bm.folds.${board.project.id}`;
-  const [folded, setFolded] = useState<Record<string, boolean>>(() => JSON.parse(localStorage.getItem(foldsKey) ?? '{}'));
-  useEffect(() => localStorage.setItem(foldsKey, JSON.stringify(folded)), [folded]);
+  const [folded, setFolded] = useState<Record<string, boolean>>(() => JSON.parse(recall(foldsKey) ?? '{}'));
+  useEffect(() => remember(foldsKey, JSON.stringify(folded)), [folded]);
   // A search opens everything it finds, and what is folded meanwhile is not kept.
   const [found, setFound] = useState<Record<string, boolean>>({});
   useEffect(() => setFound({}), [search, onlyMine, onlyBugs]);

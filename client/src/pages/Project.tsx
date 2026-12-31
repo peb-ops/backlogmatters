@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Board, Project, User } from '../../../shared/types';
 import { api } from '../api';
-import { indexBoard, type ProjectCtx } from '../board';
+import { indexBoard, recall, remember, type ProjectCtx } from '../board';
 import { Menu } from '../ui';
 import { Backlog } from './Backlog';
 import { BoardView } from './BoardView';
@@ -23,6 +23,13 @@ const PAGES = [
   ['settings', 'Settings', 'M4 7h8M18 7h2M4 17h2M12 17h8M15 4v6M9 14v6'],
 ] as const;
 const NARROW_KEY = 'bm.sidebar.narrow';
+const isPage = (name: string | null) => PAGES.some(([page]) => page === name);
+
+/** The page a project opens on when the address names none. */
+export function lastPage(id: number): string {
+  const page = recall(`bm.page.${id}`);
+  return page && isPage(page) ? page : 'board';
+}
 
 export function Icon({ path }: { path: string }) {
   return (
@@ -51,8 +58,11 @@ export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<number | null>(null);
-  const [narrow, setNarrow] = useState(() => localStorage.getItem(NARROW_KEY) === '1');
-  useEffect(() => localStorage.setItem(NARROW_KEY, narrow ? '1' : '0'), [narrow]);
+  const [narrow, setNarrow] = useState(() => recall(NARROW_KEY) === '1');
+  useEffect(() => remember(NARROW_KEY, narrow ? '1' : '0'), [narrow]);
+  useEffect(() => {
+    if (isPage(tab)) remember(`bm.page.${id}`, tab);
+  }, [id, tab]);
   useEffect(() => {
     if (itemId) setOpenId(itemId);
   }, [itemId]);

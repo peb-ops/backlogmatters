@@ -4,7 +4,7 @@ import { api, type Outdated } from './api';
 import { Bell } from './Bell';
 import { Admin } from './pages/Admin';
 import { Account, Login, Setup } from './pages/Auth';
-import { Icon, ProjectPage } from './pages/Project';
+import { Icon, lastPage, ProjectPage } from './pages/Project';
 import { Projects } from './pages/Projects';
 import { Search } from './pages/Search';
 
@@ -77,8 +77,13 @@ function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean;
       onSignedOut();
     });
 
+  // So that Back and a bookmark return to the page that was shown.
+  useEffect(() => {
+    if (page === 'p' && Number(id) && !tab) location.replace(`#/p/${id}/${lastPage(Number(id))}`);
+  }, [page, id, tab]);
+
   let content = <Projects user={user} accounts={accounts} />;
-  if (page === 'p' && Number(id)) content = <ProjectPage key={id} id={Number(id)} tab={tab || 'backlog'} itemId={Number(item) || null} user={user} accounts={accounts} />;
+  if (page === 'p' && Number(id)) content = <ProjectPage key={id} id={Number(id)} tab={tab || lastPage(Number(id))} itemId={Number(item) || null} user={user} accounts={accounts} />;
   else if (page === 'search') content = <Search query={query} />;
   else if (accounts && page === 'admin' && user.role === 'admin') content = <Admin user={user} />;
   else if (accounts && page === 'account') content = <Account user={user} />;

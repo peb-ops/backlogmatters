@@ -95,3 +95,4 @@ Sidebar-FoldsToIcons,BM-65,npm run build,"The sidebar folds to icons, stays fold
 Sidebar-SwitchesProject,BM-66,npm run build,"Another project opens in two clicks or by keyboard, also on a phone. The menu leaves out archived projects and links to all projects"
 Sidebar-MenuOnPhone,BM-67,npm run build,"On a phone a button opens the sidebar over the page. A choice, Escape and a tap outside close it, and focus returns to the button"
 Design-NoSidewaysScroll,BM-67,npm run build,"At 390 px no main page, or part of it, scrolls sideways, except the board"
+Sidebar-OpensLastPage,BM-68,npm run build,"A project opens on its own last page; the first time, and when the browser blocks storage, on the Board. A full link opens exactly that page or item"

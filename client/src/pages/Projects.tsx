@@ -52,7 +52,7 @@ export function Projects({ user, accounts }: { user: User; accounts: boolean }) 
       )}
       <div className="grid">
         {visible.map((p) => (
-          <a key={p.id} className="card project" href={`#/p/${p.id}/backlog`}>
+          <a key={p.id} className="card project" href={`#/p/${p.id}`}>
             <span className="chip">{p.key}</span>
             {p.archived && <span className="chip muted">Archived</span>}
             <h2>{p.name}</h2>
@@ -80,7 +80,7 @@ function NewProject({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     await action.run(async () => {
       const made = await api<Project>('POST', '/projects', { name, key: effectiveKey, description });
-      location.hash = `#/p/${made.id}/backlog`;
+      location.hash = `#/p/${made.id}`;
     });
   };
 

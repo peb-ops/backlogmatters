@@ -114,9 +114,10 @@ export async function design({ page, base, step, outDir }) {
     ['item', `#/p/${id}/backlog/${tasks[1].id}`, '.modal'],
     ['search', '#/search?q=card', 'main a'],
   ];
+  let visits = 0;
   const visit = async ([, hash, ready], on = page) => {
-    await on.goto('about:blank');
-    await on.goto(`${base}/${hash}`);
+    // The number makes the browser load the page again; another hash alone does not.
+    await on.goto(`${base}/?${++visits}${hash}`);
     await on.locator(ready).first().waitFor();
     await on.waitForLoadState('networkidle');
   };
@@ -323,5 +324,42 @@ export async function design({ page, base, step, outDir }) {
       wide.push(...found.map((text) => `${target[0]}: ${text}`));
     }
     assert(!wide.length, wide.join('; '));
+  });
+
+  await step('a project opens on the last page used, and first on the Board', async () => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const fresh = await api('POST', '/projects', { name: 'Fresh project', key: 'FRE' });
+    const at = (hash, on = page) => on.waitForURL((url) => url.hash === hash, { timeout: 3000 });
+    const card = async (name, on = page) => {
+      await on.goto(`${base}/#/`);
+      await on.locator('a.card', { hasText: name }).click();
+    };
+    await card('Fresh project');
+    await at(`#/p/${fresh.id}/board`);
+    await links.filter({ hasText: 'Plan' }).click();
+    await at(`#/p/${fresh.id}/plan`);
+    await card('Fresh project');
+    await at(`#/p/${fresh.id}/plan`);
+    await page.locator('.sidebar a[aria-current="page"]', { hasText: 'Plan' }).waitFor();
+    await page.goBack();
+    await at('#/');
+
+    // Another project has its own page, and a full link wins.
+    await visit(['health', `#/p/${id}/health`, '.page']);
+    await card('Fresh project');
+    await at(`#/p/${fresh.id}/plan`);
+    await visit(['item', `#/p/${id}/backlog/${tasks[1].id}`, '.modal']);
+    assert.equal(new URL(page.url()).hash, `#/p/${id}/backlog/${tasks[1].id}`);
+
+    const context = await page.context().browser().newContext();
+    try {
+      await context.addInitScript(() => Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('blocked', 'SecurityError'); } }));
+      const blocked = await context.newPage();
+      await card('Fresh project', blocked);
+      await at(`#/p/${fresh.id}/board`, blocked);
+      await blocked.locator('.kanban').waitFor({ timeout: 3000 });
+    } finally {
+      await context.close();
+    }
   });
 }
