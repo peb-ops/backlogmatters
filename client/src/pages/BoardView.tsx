@@ -353,7 +353,7 @@ function LaneGroup({ name, lanes, ...row }: RowProps & { name: string; lanes: La
   return (
     <section className="lane" aria-label={`Lane ${name}`}>
       <header>
-        <button ref={holdRef} className={`epic-bar ${epic ? '' : 'none'}`} aria-expanded={open} onClick={toggle}>
+        <button ref={holdRef} className="epic-bar" aria-expanded={open} onClick={toggle}>
           <Chevron />
           {epic && <span className="dot" style={{ background: epic.color }} />}
           <strong>{name}</strong>
@@ -483,7 +483,7 @@ function StoryCard({ ctx, story, tasks }: { ctx: ProjectCtx; story: Item; tasks:
         <button className="card-title" aria-label={cardLabel(ctx, story, `, ${progressText(tasks)}`)} onClick={() => ctx.open(story.id)}>
           {story.title}
         </button>
-        <svg className="ring" aria-hidden="true" width="32" height="32" viewBox="0 0 36 36" fill="none" strokeWidth="5">
+        <svg className="ring" aria-hidden="true" width="24" height="24" viewBox="0 0 36 36" fill="none" strokeWidth="5">
           <circle cx="18" cy="18" r="15" />
           {done > 0 && <circle className="done" cx="18" cy="18" r="15" pathLength="1" strokeDasharray={`${done} 1`} transform="rotate(-90 18 18)" />}
         </svg>

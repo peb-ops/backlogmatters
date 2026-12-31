@@ -1492,10 +1492,13 @@ td.actions button {
 
 /* ---- board ---- */
 
-/* Its own scroll area, so the sticky heads and stories stick inside it. Wider than the page's text column when there is room. */
+/* Its own scroll area, so the sticky heads and stories stick inside it. The page gives it the full width. */
+.page:has(.kanban) {
+  max-width: none;
+}
+
 .kanban {
-  --story-width: 300px;
-  --wide: max(100%, min(1600px, 100vw - var(--sidebar) - 60px));
+  --story-width: 260px;
   --muted: #514d68;
   --should: #7a4a00;
   --could: #14588f;
@@ -1507,13 +1510,9 @@ td.actions button {
   --ring: #d3cee3;
   --ring-done: #24875a;
   --bar: #2b2354;
-  --bar-text: #ffffff;
-  --bar-none: #d9d4ea;
-  --bar-none-text: #1d1b2e;
+  --epic: #e4e0f1;
   --finished: #d5ebdf;
   --finished-text: #14573a;
-  width: var(--wide);
-  margin-left: calc((100% - var(--wide)) / 2);
   max-height: calc(100vh - 180px);
   overflow: auto;
   padding: 0 14px 14px;
@@ -1523,7 +1522,7 @@ td.actions button {
 }
 
 .kanban > * {
-  min-width: calc(var(--story-width) + var(--columns) * 214px);
+  min-width: calc(var(--story-width) + var(--columns) * 204px);
 }
 
 .kind-new {
@@ -1559,8 +1558,7 @@ td.actions button {
     --ring: #4a4860;
     --ring-done: #4fb384;
     --bar: #40357a;
-    --bar-none: #35334a;
-    --bar-none-text: #e6e9ef;
+    --epic: #35334a;
     --finished: #24503c;
     --finished-text: #c4ecd7;
   }
@@ -1594,7 +1592,7 @@ td.actions button {
   display: grid;
   grid-template-columns: var(--story-width) repeat(var(--columns), minmax(0, 1fr));
   column-gap: 14px;
-  padding: var(--space-2) 0;
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--row-line);
 }
 
@@ -1644,24 +1642,17 @@ td.actions button {
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 48px;
-  margin-bottom: var(--space-2);
-  padding: var(--space-2) 14px var(--space-2) var(--space-3);
+  margin-bottom: var(--space-1);
+  padding: var(--space-1) 14px var(--space-1) var(--space-3);
   border: 0;
   border-radius: var(--radius-m);
-  background: var(--bar);
-  color: var(--bar-text);
+  background: var(--epic);
+  color: var(--text);
   text-align: left;
-}
-
-.epic-bar.none {
-  background: var(--bar-none);
-  color: var(--bar-none-text);
 }
 
 .epic-bar strong {
   min-width: 0;
-  font-size: 17px;
   overflow-wrap: anywhere;
 }
 
@@ -1694,7 +1685,7 @@ td.actions button {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 6px;
-  padding: 10px 14px var(--space-3) var(--space-1);
+  padding: 6px var(--space-3) 6px var(--space-1);
   background: var(--story-bg);
   border-radius: var(--radius-m);
 }
@@ -1739,7 +1730,6 @@ td.actions button {
   display: grid;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 48px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-m);
@@ -1752,7 +1742,7 @@ td.actions button {
   display: flex;
   align-items: center;
   gap: 15px;
-  padding: var(--space-2) 14px var(--space-2) 13px;
+  padding: var(--space-1) 14px var(--space-1) 13px;
 }
 
 .folded-name strong {
@@ -1808,7 +1798,7 @@ td.actions button {
 }
 
 .card-item {
-  padding: 9px var(--space-3);
+  padding: 6px var(--space-3);
   background: var(--card);
   border-radius: var(--radius-m);
   cursor: pointer;
@@ -1850,6 +1840,7 @@ td.actions button {
 }
 
 .story .card-title {
+  min-height: 0;
   padding: 0;
   border: 0;
   background: none;

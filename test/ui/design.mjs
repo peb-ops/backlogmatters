@@ -576,4 +576,33 @@ export async function design({ page, base, step, outDir }) {
     await page.getByRole('button', { name: 'New board' }).click();
     await page.getByRole('dialog', { name: 'New board' }).waitFor({ timeout: 3000 });
   });
+
+  await step('the board shows more story rows, on the full width', async () => {
+    const p = await api('POST', '/projects', { name: 'Rows', key: 'ROW' });
+    const group = await api('POST', `/projects/${p.id}/epics`, { title: 'Travel' });
+    for (let i = 1; i <= 16; i++) {
+      const row = await api('POST', `/projects/${p.id}/items`, { title: `Story ${i}`, type: 'story', epicId: group.id, moscow: 'must' });
+      await api('POST', `/projects/${p.id}/items`, { title: `Task ${i}`, storyId: row.id, epicId: group.id, moscow: 'should', effort: 2, labels: ['travel'] });
+    }
+    const kanban = page.locator('.kanban');
+    await page.setViewportSize({ width: 1366, height: 850 });
+    await visit(['rows', `#/p/${p.id}/board`, '.kanban']);
+    const fitting = await kanban.evaluate((el) => {
+      const bottom = el.getBoundingClientRect().bottom;
+      return [...el.querySelectorAll('.story-cell')].filter((row) => row.getBoundingClientRect().bottom <= bottom).length;
+    });
+    await page.screenshot({ path: path.join(outDir, 'board-rows.png') });
+    // Five rows fitted before they were made lower.
+    assert(fitting >= 5 * 1.3, `only ${fitting} story rows fit`);
+    assert(await kanban.evaluate((el) => el.scrollWidth <= el.clientWidth), 'four columns do not fit');
+
+    const heads = page.locator('.lane-heads');
+    await kanban.evaluate((el) => (el.scrollTop = 500));
+    const [board, head] = [await kanban.boundingBox(), await heads.boundingBox()];
+    assert(Math.abs(head.y - board.y) <= 2, 'the column headings scroll away');
+
+    await page.setViewportSize({ width: 2200, height: 850 });
+    const wide = await kanban.boundingBox();
+    assert(wide.x + wide.width >= 2200 - 60, `the board ends at ${wide.x + wide.width} px`);
+  });
 }
