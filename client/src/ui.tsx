@@ -36,6 +36,15 @@ export function Field(props: { label: string; children: ReactNode; hint?: string
   );
 }
 
+/** Points right, and down inside a button with aria-expanded. */
+export function Chevron() {
+  return (
+    <svg className="chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 2l5 5-5 5" />
+    </svg>
+  );
+}
+
 /** How far a story is, from its tasks. */
 const doneCount = (tasks: Item[]) => tasks.filter((t) => t.category === 'done').length;
 export const progressText = (items: Item[], noun?: string) =>

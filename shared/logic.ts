@@ -104,6 +104,27 @@ export function buildLanes(items: LaneFields[], epics: Pick<Epic, 'id' | 'title'
   });
 }
 
+export interface StoryGroup<T> {
+  item: T;
+  tasks: T[];
+}
+
+/**
+ * The shown items with tasks under their story, each group at the place of its first item. A story that is not shown itself
+ * is taken from `all`, so that its tasks do not disappear.
+ */
+export function groupUnderStories<T extends Pick<Item, 'id' | 'storyId'>>(shown: T[], all: T[]): StoryGroup<T>[] {
+  const byId = new Map(all.map((i) => [i.id, i]));
+  const groups = new Map<number, StoryGroup<T>>();
+  for (const item of shown) {
+    const head = (item.storyId != null && byId.get(item.storyId)) || item;
+    const group = groups.get(head.id) ?? { item: head, tasks: [] };
+    if (head.id !== item.id) group.tasks.push(item);
+    groups.set(head.id, group);
+  }
+  return [...groups.values()];
+}
+
 /** Items per column id, in the given (rank) order. Items whose status is in no column are left out. */
 export function groupByColumn<T extends Pick<Item, 'statusId'>>(columns: Pick<BoardColumn, 'id' | 'statusIds'>[], items: T[]): Map<number, T[]> {
   const columnOf = new Map<number, number>();

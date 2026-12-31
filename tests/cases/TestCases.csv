@@ -97,3 +97,4 @@ Sidebar-MenuOnPhone,BM-67,npm run build,"On a phone a button opens the sidebar o
 Design-NoSidewaysScroll,BM-67,npm run build,"At 390 px no main page, or part of it, scrolls sideways, except the board"
 Sidebar-OpensLastPage,BM-68,npm run build,"A project opens on its own last page; the first time, and when the browser blocks storage, on the Board. A full link opens exactly that page or item"
 Backlog-ColumnsLineUp,BM-69,npm run build,"Order, title, priority, size, score and status have a heading and line up in all rows. At 390 px a long title is shown in full in a compact block"
+Backlog-FoldsTasks,BM-70,npm run build,"Tasks are folded under their story, which shows how many are done. Folds are remembered. A search or filter that finds a task shows it under its opened story"

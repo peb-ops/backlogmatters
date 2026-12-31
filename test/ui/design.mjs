@@ -370,13 +370,15 @@ export async function design({ page, base, step, outDir }) {
     await make(long, { type: 'bug', moscow: 'could', effort: 1 });
     await page.setViewportSize({ width: 1366, height: 900 });
     await visit(pages[1]);
+    await page.getByRole('button', { name: 'Tasks of Pay by card: 1 of 4 done' }).click();
     const columns = await page.evaluate(() => {
       const heads = [...document.querySelectorAll('.item-heads > *')];
+      // Titles of tasks move in under their story, so only the titles of stories and loose items are compared.
       const cells = ['.position', '.title', '.priority', '.size', '.score', 'select, .status'];
       return heads.map((head, i) => {
         const right = i === 0 || i === 3 || i === 4;
         const edge = (el) => Math.round(el.getBoundingClientRect()[right ? 'right' : 'left']);
-        const all = [...document.querySelectorAll('ol.rows > li')].map((row) => edge(row.querySelector(cells[i])));
+        const all = [...document.querySelectorAll(i === 1 ? 'ol.rows > li > .row' : 'ol.rows .row')].map((row) => edge(row.querySelector(cells[i])));
         return { name: head.textContent, edges: [...new Set([edge(head), ...all])] };
       });
     });
@@ -389,11 +391,52 @@ export async function design({ page, base, step, outDir }) {
     const title = row.locator('.title');
     await row.screenshot({ path: path.join(outDir, 'long-title-390.png') });
     assert((await title.boundingBox()).width >= 200, 'the title is narrow');
-    const menus = await page.locator('ol.rows > li > select').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((box) => `${Math.round(box.left)} ${box.width >= 140}`));
+    const menus = await page.locator('ol.rows .row > select').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((box) => `${Math.round(box.left)} ${box.width >= 140}`));
     assert.equal(new Set(menus).size, 1, 'the status menus do not line up');
     assert(menus[0].endsWith('true'), 'the status menu is too narrow for its text');
     assert(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), 'the title is cut off');
     const { height } = await page.locator('ol.rows > li', { hasText: 'Bug 1' }).boundingBox();
     assert(height <= 130, `an item with a short title is ${height} px high`);
+  });
+
+  await step('tasks fold under their story in the Backlog', async () => {
+    const p = await api('POST', '/projects', { name: 'Folding', key: 'FOL' });
+    const { statuses: all } = await (await fetch(`${base}/api/projects/${p.id}/board`)).json();
+    const done = all.find((s) => s.category === 'done').id;
+    const add = (title, more) => api('POST', `/projects/${p.id}/items`, { title, ...more });
+    const trip = await add('Trip', { type: 'story', moscow: 'must' });
+    const old = await add('Old story', { type: 'story' });
+    await add('Loose task', { type: 'task' });
+    await add('Pack bags', { storyId: trip.id, moscow: 'could' });
+    await add('Book hotel', { storyId: trip.id, statusId: done });
+    const left = await add('Left over', { storyId: old.id });
+    const shown = async () => (await page.locator('ol.rows .title').allInnerTexts()).map((t) => t.replace(/^\S+ /, ''));
+    const fold = page.getByRole('button', { name: 'Tasks of Trip: 1 of 2 done' });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const target = ['folding', `#/p/${p.id}/backlog`, 'ol.rows li'];
+    await visit(target);
+    assert.deepEqual(await shown(), ['Trip', 'Old story', 'Loose task']);
+    await fold.click();
+    assert.deepEqual(await shown(), ['Trip', 'Pack bags', 'Old story', 'Loose task']);
+    await page.screenshot({ path: path.join(outDir, 'folding.png') });
+    await visit(target);
+    assert.deepEqual(await shown(), ['Trip', 'Pack bags', 'Old story', 'Loose task'], 'the fold is not remembered');
+    await fold.click();
+
+    const search = page.getByPlaceholder('Search title or key');
+    await search.fill('pack');
+    assert.deepEqual(await shown(), ['Trip', 'Pack bags']);
+    await search.fill('');
+    assert.deepEqual(await shown(), ['Trip', 'Old story', 'Loose task'], 'the search changed the folds');
+    await page.getByLabel('Filter by priority').selectOption('could');
+    assert.deepEqual(await shown(), ['Trip', 'Pack bags']);
+
+    // A story is finished when its tasks are.
+    await api('PATCH', `/items/${left.id}`, { statusId: done });
+    await add('Forgotten', { storyId: old.id, statusId: done });
+    await visit(target);
+    assert.deepEqual(await shown(), ['Trip', 'Loose task']);
+    await page.getByLabel('Show done').check();
+    assert.deepEqual(await shown(), ['Trip', 'Old story', 'Loose task']);
   });
 }

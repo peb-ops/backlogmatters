@@ -171,6 +171,8 @@ button.link,
   min-height: 0;
 }
 
+/* The calendar button inside a date field has focus without :focus-visible on the field. */
+input[type='date']:focus-within,
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -2205,6 +2207,36 @@ button.pressed {
 
 .item-row > .ghost {
   grid-area: 1 / 8 / span 2;
+}
+
+.story-tasks {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+/* Only the title moves in, so the columns still line up. */
+.story-tasks .title,
+.story-tasks .facts-line {
+  margin-left: var(--space-4);
+}
+
+.fold-tasks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-s);
+}
+
+li.dragging {
+  position: relative;
+  z-index: 5;
+}
+
+li.dragging .row {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
 }
 
 .item-heads {

@@ -21,7 +21,7 @@ import { buildLanes, columnKind, groupByColumn, laneKey, matchesFilter, moveInRa
 import type { BoardColumn, Item } from '../../../shared/types';
 import { api } from '../api';
 import { recall, remember, type ProjectCtx } from '../board';
-import { Avatar, ErrorNote, Field, LabelChips, Modal, MoscowChip, progressText } from '../ui';
+import { Avatar, Chevron, ErrorNote, Field, LabelChips, Modal, MoscowChip, progressText } from '../ui';
 import { BoardConfig, NewBoard, useSave } from './BoardConfig';
 import { NoSprint, SprintBar } from './Sprint';
 
@@ -417,14 +417,6 @@ function LaneRow({ ctx, lane, columns, cells, folds }: RowProps & { lane: Lane }
         />
       ))}
     </div>
-  );
-}
-
-function Chevron() {
-  return (
-    <svg className="chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 2l5 5-5 5" />
-    </svg>
   );
 }
 

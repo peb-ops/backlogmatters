@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { burndown, bySuggestion, computeIssues, counted, buildLanes,
-  columnKind, effectiveUrgency, groupByColumn, laneKey, matchesFilter, moveInRanking, score, similarTitles, sizeOf, statusOnDrop, templateColumns, wouldCreateCycle } from '../../shared/logic';
+  columnKind, effectiveUrgency, groupByColumn, groupUnderStories, laneKey, matchesFilter, moveInRanking, score, similarTitles, sizeOf, statusOnDrop, templateColumns, wouldCreateCycle } from '../../shared/logic';
 import type { Item, Release } from '../../shared/types';
 import { migrate } from '../src/db';
 import { Store } from '../src/store';
@@ -397,6 +397,27 @@ describe('board rows', () => {
     const rows = buildLanes([loner], []);
     expect(rows.map((l) => [l.group, l.key])).toEqual([[undefined, 's9'], [undefined, 'none']]);
     expect(buildLanes([], []).map((l) => l.key)).toEqual(['none']);
+  });
+});
+
+describe('groupUnderStories', () => {
+  const story = item({ id: 1 });
+  const [first, second] = [2, 3].map((id) => item({ id, type: 'task', storyId: 1 }));
+  const bug = item({ id: 4, type: 'bug' });
+  const ids = (shown: Item[], all = [story, first, second, bug]) => groupUnderStories(shown, all).map((g) => [g.item.id, ...g.tasks.map((t) => t.id)]);
+
+  it('puts tasks under their story, in their own order', () => {
+    expect(ids([bug, story, second, first])).toEqual([[4], [1, 3, 2]]);
+  });
+
+  it('places a group at its first item, also when a task is ranked above its story', () => {
+    expect(ids([first, bug, story])).toEqual([[1, 2], [4]]);
+  });
+
+  it('adds the story of a shown task, and never drops an item', () => {
+    expect(ids([second])).toEqual([[1, 3]]);
+    expect(ids([second], [second])).toEqual([[3]]);
+    expect(ids([])).toEqual([]);
   });
 });
 

@@ -294,9 +294,10 @@ export async function ticket({ page, base, step }) {
     await closeTicket();
     const row = (title) => page.locator('ol.rows li', { hasText: title });
     await page.getByLabel('Show done').check();
-    await row('Only part').getByLabel('Status').waitFor({ timeout: 3000 });
-    await row('Followed story').locator('span.chip', { hasText: /^Done$/ }).waitFor({ timeout: 3000 });
-    assert.equal(await row('Followed story').getByLabel('Status').count(), 0, 'the backlog list offers a status');
+    await page.getByRole('button', { name: 'Tasks of Followed story: 1 of 1 done' }).click();
+    await row('Only part').last().getByLabel('Status').waitFor({ timeout: 3000 });
+    await row('Followed story').locator('> .row span.chip', { hasText: /^Done$/ }).waitFor({ timeout: 3000 });
+    assert.equal(await row('Followed story').locator('> .row select').count(), 0, 'the backlog list offers a status');
     await page.getByLabel('Show done').uncheck();
   });
 
