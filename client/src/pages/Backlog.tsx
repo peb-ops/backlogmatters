@@ -93,6 +93,16 @@ export function Backlog({ ctx }: { ctx: ProjectCtx }) {
       {visible.length === 0 && <p className="empty">{board.items.length ? 'No items match these filters.' : 'This backlog is empty. Add the first item above.'}</p>}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={visible.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+          {visible.length > 0 && (
+            <div className="row item-row item-heads">
+              <span className="position">Order</span>
+              <span className="title">Title</span>
+              <span>Priority</span>
+              <span className="num">Size</span>
+              <span className="num">Score</span>
+              <span>Status</span>
+            </div>
+          )}
           <ol className="rows">
             {visible.map((item, index) => (
               <Row key={item.id} ctx={ctx} item={item} position={index + 1} draggable={draggable} onTop={index > 0 && draggable ? () => moveToTop(item) : undefined} />
@@ -139,7 +149,7 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
   const urgency = effectiveUrgency(item);
 
   return (
-    <li ref={sortable.setNodeRef} style={style} className={`row ${item.category === 'done' ? 'done' : ''} ${sortable.isDragging ? 'dragging' : ''}`}>
+    <li ref={sortable.setNodeRef} style={style} className={`row item-row ${item.category === 'done' ? 'done' : ''} ${sortable.isDragging ? 'dragging' : ''}`}>
       {props.draggable ? (
         <button className="handle" aria-label={`Reorder ${item.title}`} {...sortable.attributes} {...sortable.listeners}>
           ⠿
@@ -148,38 +158,42 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
         <span className="handle" />
       )}
       <span className="position">{props.position}</span>
-      <MoscowChip moscow={item.moscow} />
-      <span className="chip quiet">{TYPE_LABEL[item.type]}</span>
       <button className="link title" onClick={() => ctx.open(item.id)}>
         <span className="muted">{ctx.itemKey(item)}</span> {item.title}
       </button>
-      {blockers.length > 0 && (
-        <span className="chip warn" title={`Blocked by ${blockers.map((b) => ctx.itemKey(b)).join(', ')}`}>
-          Blocked
-        </span>
-      )}
-      {issues.length > 0 && (
-        <span className="chip warn" title={issues.map((i) => i.detail).join('\n')}>
-          ⚠ {issues.length}
-        </span>
-      )}
-      {epic && (
-        <span className="chip quiet">
-          <span className="dot" style={{ background: epic.color }} />
-          {epic.title}
-        </span>
-      )}
-      {urgency && urgency !== 'wait' && (
-        <span className={`chip urgency-${urgency}`} title={item.dueDate ? `Due ${item.dueDate}` : 'Urgency'}>
-          {URGENCY_LABEL[urgency]}
-        </span>
-      )}
-      <LabelChips ids={item.labelIds} labels={ctx.board.labels} />
-      {item.assigneeName && <Avatar name={item.assigneeName} />}
-      <span className="num" title={size ? `Size ${size.name}: ${size.about} (${item.effort} points)` : 'No size yet'}>
+      <div className="facts-line">
+        <span className="chip quiet">{TYPE_LABEL[item.type]}</span>
+        {blockers.length > 0 && (
+          <span className="chip warn" title={`Blocked by ${blockers.map((b) => ctx.itemKey(b)).join(', ')}`}>
+            Blocked
+          </span>
+        )}
+        {issues.length > 0 && (
+          <span className="chip warn" title={issues.map((i) => i.detail).join('\n')}>
+            ⚠ {issues.length}
+          </span>
+        )}
+        {epic && (
+          <span className="chip quiet">
+            <span className="dot" style={{ background: epic.color }} />
+            {epic.title}
+          </span>
+        )}
+        {urgency && urgency !== 'wait' && (
+          <span className={`chip urgency-${urgency}`} title={item.dueDate ? `Due ${item.dueDate}` : 'Urgency'}>
+            {URGENCY_LABEL[urgency]}
+          </span>
+        )}
+        <LabelChips ids={item.labelIds} labels={ctx.board.labels} />
+        {item.assigneeName && <Avatar name={item.assigneeName} />}
+      </div>
+      <span className="priority">
+        <MoscowChip moscow={item.moscow} />
+      </span>
+      <span className="num size" title={size ? `Size ${size.name}: ${size.about} (${item.effort} points)` : 'No size yet'}>
         {size?.name ?? '–'}
       </span>
-      <span className="num" title="Suggested score: benefit (priority plus urgency) for the work involved. Higher is better.">
+      <span className="num score" title="Suggested score: benefit (priority plus urgency) for the work involved. Higher is better.">
         {itemScore ?? '–'}
       </span>
       {/* A story with tasks takes its status from them. */}
@@ -196,7 +210,7 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
           ))}
         </select>
       ) : (
-        <span className="chip">{ctx.board.statuses.find((s) => s.id === item.statusId)?.name}</span>
+        <span className="chip status">{ctx.board.statuses.find((s) => s.id === item.statusId)?.name}</span>
       )}
       <button className="ghost" title="Move to top" aria-label="Move to top" onClick={props.onTop} style={{ visibility: props.onTop ? 'visible' : 'hidden' }}>
         ⤒

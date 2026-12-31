@@ -338,6 +338,8 @@ export async function design({ page, base, step, outDir }) {
     await at(`#/p/${fresh.id}/board`);
     await links.filter({ hasText: 'Plan' }).click();
     await at(`#/p/${fresh.id}/plan`);
+    // The address changes just before the page does, and only a page that was shown is remembered.
+    await page.locator('.sidebar a[aria-current="page"]', { hasText: 'Plan' }).waitFor();
     await card('Fresh project');
     await at(`#/p/${fresh.id}/plan`);
     await page.locator('.sidebar a[aria-current="page"]', { hasText: 'Plan' }).waitFor();
@@ -361,5 +363,37 @@ export async function design({ page, base, step, outDir }) {
     } finally {
       await context.close();
     }
+  });
+
+  await step('Backlog columns have headings and line up in all rows', async () => {
+    const long = 'A long title that explains in many words what a customer wants to do on the payment page before the order is sent';
+    await make(long, { type: 'bug', moscow: 'could', effort: 1 });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await visit(pages[1]);
+    const columns = await page.evaluate(() => {
+      const heads = [...document.querySelectorAll('.item-heads > *')];
+      const cells = ['.position', '.title', '.priority', '.size', '.score', 'select, .status'];
+      return heads.map((head, i) => {
+        const right = i === 0 || i === 3 || i === 4;
+        const edge = (el) => Math.round(el.getBoundingClientRect()[right ? 'right' : 'left']);
+        const all = [...document.querySelectorAll('ol.rows > li')].map((row) => edge(row.querySelector(cells[i])));
+        return { name: head.textContent, edges: [...new Set([edge(head), ...all])] };
+      });
+    });
+    assert.deepEqual(columns.map((c) => c.name), ['Order', 'Title', 'Priority', 'Size', 'Score', 'Status']);
+    for (const { name, edges } of columns) assert(Math.max(...edges) - Math.min(...edges) <= 1, `${name} is at ${edges.join(', ')} px`);
+
+    await page.setViewportSize({ width: 390, height: 900 });
+    await visit(pages[1]);
+    const row = page.locator('ol.rows > li', { hasText: long });
+    const title = row.locator('.title');
+    await row.screenshot({ path: path.join(outDir, 'long-title-390.png') });
+    assert((await title.boundingBox()).width >= 200, 'the title is narrow');
+    const menus = await page.locator('ol.rows > li > select').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((box) => `${Math.round(box.left)} ${box.width >= 140}`));
+    assert.equal(new Set(menus).size, 1, 'the status menus do not line up');
+    assert(menus[0].endsWith('true'), 'the status menu is too narrow for its text');
+    assert(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), 'the title is cut off');
+    const { height } = await page.locator('ol.rows > li', { hasText: 'Bug 1' }).boundingBox();
+    assert(height <= 130, `an item with a short title is ${height} px high`);
   });
 }
