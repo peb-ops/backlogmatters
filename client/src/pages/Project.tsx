@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Board, User } from '../../../shared/types';
+import type { Board, Project, User } from '../../../shared/types';
 import { api } from '../api';
 import { indexBoard, type ProjectCtx } from '../board';
+import { Menu } from '../ui';
 import { Backlog } from './Backlog';
 import { BoardView } from './BoardView';
 import { Epics } from './Epics';
@@ -42,6 +43,7 @@ interface Props {
 
 export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
   const [board, setBoard] = useState<Board | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<number | null>(null);
   const [narrow, setNarrow] = useState(() => localStorage.getItem(NARROW_KEY) === '1');
@@ -55,6 +57,9 @@ export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
     if (itemId) location.replace(`#/p/${id}/${tab}`);
   };
 
+  useEffect(() => {
+    api<Project[]>('GET', '/projects').then(setProjects).catch((e) => setError(e.message));
+  }, []);
   const reload = useCallback(() => api<Board>('GET', `/projects/${id}/board`).then(setBoard), [id]);
   useEffect(() => {
     reload().catch((e) => setError(e.message));
@@ -102,6 +107,18 @@ export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
   return (
     <div className={narrow ? 'project-page narrow' : 'project-page'}>
       <nav className="sidebar" aria-label="Project pages">
+        <Menu
+          name="Switch project"
+          value={project.name}
+          className="ghost"
+          options={[
+            ...projects.filter((p) => p.id !== id && !p.archived).map((p) => ({ id: p.id, label: p.name, about: p.key, onPick: () => (location.hash = `#/p/${p.id}`) })),
+            { label: 'All projects', onPick: () => (location.hash = '#/') },
+          ]}
+        >
+          <Icon path="M3 6h6l2 3h10v10H3zM15 13l2 2 2-2" />
+          <span className="name">{project.name}</span>
+        </Menu>
         {PAGES.map(([name, label, icon]) => (
           <a key={name} href={`#/p/${id}/${name}`} aria-current={tab === name ? 'page' : undefined}>
             <Icon path={icon} />

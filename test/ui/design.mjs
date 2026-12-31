@@ -240,4 +240,35 @@ export async function design({ page, base, step, outDir }) {
     }
     assert.equal(await width(), wide);
   });
+
+  await step('another project opens from the menu in the sidebar', async () => {
+    const other = await api('POST', '/projects', { name: 'Second project', key: 'SEC' });
+    const old = await api('POST', '/projects', { name: 'Old project', key: 'OLD' });
+    await api('PATCH', `/projects/${old.id}`, { archived: true });
+    const heading = async (name) => {
+      await page.locator('h1', { hasText: name }).waitFor({ timeout: 3000 });
+      await page.waitForLoadState('networkidle');
+    };
+    const items = page.getByRole('menuitem');
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(pages[1]);
+      await page.getByRole('button', { name: 'Switch project: Design' }).click();
+      await items.first().waitFor();
+      assert.deepEqual(await items.locator('strong').allInnerTexts(), ['Second project', 'All projects']);
+      await page.screenshot({ path: path.join(outDir, `switch-${width}.png`) });
+      await items.first().click();
+      await heading('Second project');
+      assert(new URL(page.url()).hash.startsWith(`#/p/${other.id}`));
+    }
+    await page.getByRole('button', { name: 'Switch project: Second project' }).focus();
+    await page.keyboard.press('Enter');
+    await items.first().waitFor();
+    await page.keyboard.press('Enter');
+    await heading('Design');
+    await page.getByRole('button', { name: 'Switch project: Design' }).click();
+    await page.getByRole('menuitem', { name: 'All projects' }).click();
+    await page.locator('a.card').first().waitFor({ timeout: 3000 });
+    assert.equal(new URL(page.url()).hash, '#/');
+  });
 }
