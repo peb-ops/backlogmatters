@@ -163,12 +163,12 @@ export function LabelChips({ ids, labels }: { ids: number[]; labels: Label[] }) 
   return (
     <span className="labels">
       {names.slice(0, 2).map((n) => (
-        <span key={n} className="chip label">
+        <span key={n} className="chip quiet label">
           {n}
         </span>
       ))}
       {rest.length > 0 && (
-        <span className="chip label" title={rest.join(', ')} aria-label={`${rest.length} more: ${rest.join(', ')}`}>
+        <span className="chip quiet label" title={rest.join(', ')} aria-label={`${rest.length} more: ${rest.join(', ')}`}>
           +{rest.length}
         </span>
       )}
@@ -190,7 +190,7 @@ export function TokenInput(props: { label: string; values: string[]; suggestions
   return (
     <div className="tokens">
       {props.values.map((v) => (
-        <span key={v} className="chip label">
+        <span key={v} className="chip quiet label">
           {v}
           <button type="button" className="ghost" aria-label={`Remove ${v}`} onClick={() => props.onChange(props.values.filter((o) => o !== v))}>
             ×

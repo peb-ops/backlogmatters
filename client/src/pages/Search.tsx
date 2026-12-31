@@ -75,7 +75,7 @@ function Results({ query }: { query: string }) {
       <ol className="rows results">
         {items.map((item) => (
           <li key={item.id} className={`row ${item.category === 'done' ? 'done' : ''}`}>
-            <span className={`chip type-${item.type}`}>{TYPE_LABEL[item.type]}</span>
+            <span className="chip quiet">{TYPE_LABEL[item.type]}</span>
             <a className="title" href={`#/p/${item.projectId}/backlog/${item.id}`}>
               <span className="muted">{item.key}</span> {item.title}
             </a>

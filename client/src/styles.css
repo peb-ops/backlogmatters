@@ -24,6 +24,7 @@
   --text-xl: 22px;
   --radius-s: 6px;
   --radius-m: 10px;
+  --control: 36px;
   color-scheme: light dark;
 }
 
@@ -150,6 +151,24 @@ button.link {
 
 button.link:hover {
   text-decoration: underline;
+}
+
+button,
+.button,
+input:not([type='checkbox'], [type='radio'], [type='color'], [type='file']),
+select {
+  min-height: var(--control);
+}
+
+input[type='date'] {
+  padding-block: 4px;
+}
+
+button.link,
+.chip button,
+.swatches button,
+.pill {
+  min-height: 0;
 }
 
 :focus-visible {
@@ -482,12 +501,30 @@ a.card.project h2 {
   cursor: help;
 }
 
-.chip.type-bug {
-  color: var(--danger);
+/* Type, epic and labels only inform, so they stay quiet. */
+.chip.quiet {
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
 }
 
-.chip.type-story {
-  color: var(--accent);
+.dot,
+.chip.label::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-1);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.chip.label::before {
+  width: 4px;
+  height: 4px;
+  vertical-align: middle;
 }
 
 .avatar {
@@ -1042,7 +1079,6 @@ td.actions button {
 .fact .menu > button,
 .fact .tokens input {
   width: 100%;
-  min-height: 34px;
   border-color: transparent;
   background: transparent;
   text-align: left;
@@ -1095,7 +1131,6 @@ td.actions button {
 .fact > select.status,
 .fact > select.status:focus {
   margin: 2px 0 6px;
-  min-height: 40px;
   background: var(--accent);
   color: var(--accent-text);
   font-weight: 600;
@@ -1499,8 +1534,7 @@ td.actions button {
 }
 
 .story-cell .fold {
-  min-width: 32px;
-  min-height: 32px;
+  min-width: var(--control);
   padding: 0;
   display: grid;
   place-items: center;
@@ -1553,7 +1587,6 @@ td.actions button {
 
 .finished {
   width: 100%;
-  min-height: 40px;
   margin-bottom: 6px;
   padding: 0 var(--space-3);
   border: 0;
@@ -1689,14 +1722,8 @@ input.wip {
 
 .labels {
   display: inline-flex;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex-wrap: wrap;
-}
-
-.chip.label {
-  background: var(--bg);
-  color: var(--muted);
-  border-radius: 4px;
 }
 
 .tokens {
@@ -1930,5 +1957,44 @@ button.pressed {
     left: 12px;
     right: 12px;
     width: auto;
+  }
+}
+
+/* ---- touch and motion ---- */
+
+@media (pointer: coarse) {
+  :root {
+    --control: 44px;
+  }
+
+  button:not(p *),
+  .button,
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea,
+  summary,
+  .check,
+  .topbar a,
+  .tabs a,
+  a.title {
+    /* Compact controls elsewhere have more specific sizes; a finger still needs this much. */
+    min-width: 44px !important;
+    min-height: 44px !important;
+    align-content: center;
+  }
+
+  /* The fixed minimum width above would let these shrink to less than their text. */
+  button:not(.link),
+  .button,
+  .tabs a,
+  .topbar a {
+    flex-shrink: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
   }
 }

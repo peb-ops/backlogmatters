@@ -149,7 +149,7 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
       )}
       <span className="position">{props.position}</span>
       <MoscowChip moscow={item.moscow} />
-      <span className={`chip type-${item.type}`}>{TYPE_LABEL[item.type]}</span>
+      <span className="chip quiet">{TYPE_LABEL[item.type]}</span>
       <button className="link title" onClick={() => ctx.open(item.id)}>
         <span className="muted">{ctx.itemKey(item)}</span> {item.title}
       </button>
@@ -164,7 +164,8 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
         </span>
       )}
       {epic && (
-        <span className="chip" style={{ borderColor: epic.color }}>
+        <span className="chip quiet">
+          <span className="dot" style={{ background: epic.color }} />
           {epic.title}
         </span>
       )}

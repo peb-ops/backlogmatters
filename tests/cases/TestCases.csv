@@ -86,3 +86,7 @@ Api-CompressesResponses,BM-51,npm run build,"The board is compressed when the br
 Api-OddRequests,BM-53,npm run build,"Requests without a body or with a broken one get clear answers. Any page address shows the app, and an unknown API address is not found"
 Design-ReadableInLight,BM-63,npm run build,"All text on the main pages has a contrast of at least 4.5:1 in light, on a phone and on a wide screen"
 Design-ReadableInDark,BM-63,npm run build,"All text on the main pages has a contrast of at least 4.5:1 in dark, on a phone and on a wide screen"
+Design-SameControlHeight,BM-64,npm run build,"Buttons, fields and menus are 36 px high on every main page"
+Design-VisibleFocus,BM-64,npm run build,"Every place reached with Tab shows a focus outline of at least 2 px"
+Design-TouchTargets,BM-64,npm run build,"On a touch screen every target is at least 44 by 44 px; links inside a sentence are left out. No button or tab is narrower than its text"
+Design-ReducedMotion,BM-64,npm run build,"Rows move without animation when the PC asks for less motion"

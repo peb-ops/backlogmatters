@@ -53,6 +53,31 @@ function lowContrast() {
   return [...found];
 }
 
+/** Runs in the page: buttons, fields and menus that are not 36 px high. Links, cards and row headings are no such controls. */
+function oddHeights() {
+  const skip = '[type=checkbox], [type=radio], [type=color], [type=file], .link, .chip *, .menu-list *, .card-item *, .swatches *, .pill, .epic-bar';
+  return [...document.querySelectorAll('button, .button, input, select')]
+    .filter((el) => !el.matches(skip) && el.checkVisibility() && Math.abs(el.getBoundingClientRect().height - 36) > 0.5)
+    .map((el) => `${el.getBoundingClientRect().height} ${el.tagName.toLowerCase()}.${el.className} "${(el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 25)}" in .${el.parentElement.className}`);
+}
+
+/** Runs in the page: targets smaller than 44 px. A checkbox counts with its label, and links inside a sentence are left out, as in WCAG. */
+function smallTargets() {
+  return [...document.querySelectorAll('button, a[href], input, select, textarea, summary')]
+    .filter((el) => el.checkVisibility() && !el.closest('p'))
+    .map((el) => [el, (el.matches('[type=checkbox], [type=radio]') && el.closest('label')) || el])
+    .map(([el, target]) => [el, target.getBoundingClientRect()])
+    .filter(([, box]) => box.height < 43.5 || box.width < 43.5)
+    .map(([el, box]) => `${Math.round(box.width)}x${Math.round(box.height)} ${el.tagName.toLowerCase()}.${el.className} "${(el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 25)}" in .${el.parentElement.className}`);
+}
+
+/** Runs in the page: buttons and tabs that are narrower than their own text, so that it runs into the next one. */
+function squeezed() {
+  return [...document.querySelectorAll('button, .button, .tabs a, .topbar a')]
+    .filter((el) => el.checkVisibility() && getComputedStyle(el).overflowX === 'visible' && el.scrollWidth > el.clientWidth + 1)
+    .map((el) => `squeezed ${el.tagName.toLowerCase()}.${el.className} "${el.textContent.trim().slice(0, 25)}"`);
+}
+
 export async function design({ page, base, step, outDir }) {
   const api = async (method, path, body) => {
     const res = await fetch(`${base}/api/v1${path}`, {
@@ -89,11 +114,11 @@ export async function design({ page, base, step, outDir }) {
     ['item', `#/p/${id}/backlog/${tasks[1].id}`, '.modal'],
     ['search', '#/search?q=card', 'main a'],
   ];
-  const visit = async ([, hash, ready]) => {
-    await page.goto('about:blank');
-    await page.goto(`${base}/${hash}`);
-    await page.locator(ready).first().waitFor();
-    await page.waitForLoadState('networkidle');
+  const visit = async ([, hash, ready], on = page) => {
+    await on.goto('about:blank');
+    await on.goto(`${base}/${hash}`);
+    await on.locator(ready).first().waitFor();
+    await on.waitForLoadState('networkidle');
   };
 
   for (const colorScheme of ['light', 'dark']) {
@@ -111,4 +136,64 @@ export async function design({ page, base, step, outDir }) {
       assert(!low.length, `${low.length} texts with too little contrast: ${low.join('; ')}`);
     });
   }
+
+  await step('buttons, fields and menus have the same height', async () => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const odd = [];
+    for (const target of pages) {
+      await visit(target);
+      odd.push(...(await page.evaluate(oddHeights)).map((text) => `${target[0]}: ${text}`));
+    }
+    assert(!odd.length, `${odd.length} controls with another height: ${odd.join('; ')}`);
+  });
+
+  await step('keyboard focus is always visible', async () => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const hidden = [];
+    for (const target of pages) {
+      await visit(target);
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press('Tab');
+        const bad = await page.evaluate(() => {
+          const el = document.activeElement;
+          if (el === document.body) return null;
+          const { outlineStyle, outlineWidth } = getComputedStyle(el);
+          return outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2 ? '' : `${el.tagName.toLowerCase()}.${el.className} "${el.getAttribute('aria-label') ?? ''}"`;
+        });
+        if (bad === null) break;
+        if (bad) hidden.push(`${target[0]}: ${bad}`);
+      }
+    }
+    assert(!hidden.length, `${hidden.length} places without visible focus: ${hidden.join('; ')}`);
+  });
+
+  await step('targets are at least 44 px on a touch screen', async () => {
+    const context = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    const small = [];
+    try {
+      for (const target of pages) {
+        await visit(target, phone);
+        await phone.screenshot({ path: path.join(outDir, `${target[0]}-touch.png`), fullPage: true });
+        small.push(...[...(await phone.evaluate(smallTargets)), ...(await phone.evaluate(squeezed))].map((text) => `${target[0]}: ${text}`));
+      }
+    } finally {
+      await context.close();
+    }
+    assert(!small.length, `${small.length} small or squeezed targets: ${small.join('; ')}`);
+  });
+
+  await step('nothing moves by itself when the PC asks for less motion', async () => {
+    const duration = async (reducedMotion) => {
+      await page.emulateMedia({ reducedMotion });
+      // The same inline style that dragging puts on a row.
+      return page.locator('.row').first().evaluate((el) => {
+        el.style.transition = 'transform 250ms ease';
+        return getComputedStyle(el).transitionDuration;
+      });
+    };
+    await visit(pages[1]);
+    assert.equal(await duration('no-preference'), '0.25s');
+    assert.equal(await duration('reduce'), '0s');
+  });
 }

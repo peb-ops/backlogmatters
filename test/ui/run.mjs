@@ -46,7 +46,8 @@ await Promise.all([
   // Independent steps, so shared out over two pages; a single step needs only its own part.
   runSuite('ticket', false, ticket, 0, 2),
   runSuite('ticket', false, ticket, 1, 2),
-  runSuite('design', false, design),
+  runSuite('design', false, design, 0, 2),
+  runSuite('design', false, design, 1, 2),
 ]);
 await browser.close();
 

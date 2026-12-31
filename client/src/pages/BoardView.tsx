@@ -536,7 +536,7 @@ function Facts({ ctx, item, children }: { ctx: ProjectCtx; item: Item; children?
   return (
     <div className="card-facts">
       {children}
-      {item.type === 'bug' && <span className="chip type-bug">Bug</span>}
+      {item.type === 'bug' && <span className="chip quiet">Bug</span>}
       {blockers.length > 0 && (
         <span className="chip warn" title={`Blocked by ${blockers.map((b) => ctx.itemKey(b)).join(', ')}`}>
           Blocked
