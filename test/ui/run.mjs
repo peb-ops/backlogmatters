@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { accounts } from './accounts.mjs';
+import { design } from './design.mjs';
 import { findBrowser, runner, startServer } from './harness.mjs';
 import { singleUser } from './single-user.mjs';
 import { ticket } from './ticket.mjs';
@@ -45,6 +46,7 @@ await Promise.all([
   // Independent steps, so shared out over two pages; a single step needs only its own part.
   runSuite('ticket', false, ticket, 0, 2),
   runSuite('ticket', false, ticket, 1, 2),
+  runSuite('design', false, design),
 ]);
 await browser.close();
 

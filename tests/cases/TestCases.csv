@@ -84,3 +84,5 @@ Repo-NoCompleteWebhookSecrets,BM-54,git,"No tracked file has a complete whsec_ v
 Dev-ServerShowsApp,BM-52,npm run build,"The Vite development server shows the app without errors and passes API calls on to the server"
 Api-CompressesResponses,BM-51,npm run build,"The board is compressed when the browser supports it. Files and backups are sent as they are"
 Api-OddRequests,BM-53,npm run build,"Requests without a body or with a broken one get clear answers. Any page address shows the app, and an unknown API address is not found"
+Design-ReadableInLight,BM-63,npm run build,"All text on the main pages has a contrast of at least 4.5:1 in light, on a phone and on a wide screen"
+Design-ReadableInDark,BM-63,npm run build,"All text on the main pages has a contrast of at least 4.5:1 in dark, on a phone and on a wide screen"

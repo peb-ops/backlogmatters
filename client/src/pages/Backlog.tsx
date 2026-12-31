@@ -164,7 +164,7 @@ function Row(props: { ctx: ProjectCtx; item: Item; position: number; draggable: 
         </span>
       )}
       {epic && (
-        <span className="chip" style={{ borderColor: epic.color, color: epic.color }}>
+        <span className="chip" style={{ borderColor: epic.color }}>
           {epic.title}
         </span>
       )}
