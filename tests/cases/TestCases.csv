@@ -90,3 +90,5 @@ Design-SameControlHeight,BM-64,npm run build,"Buttons, fields and menus are 36 p
 Design-VisibleFocus,BM-64,npm run build,"Every place reached with Tab shows a focus outline of at least 2 px"
 Design-TouchTargets,BM-64,npm run build,"On a touch screen every target is at least 44 by 44 px; links inside a sentence are left out. No button or tab is narrower than its text"
 Design-ReducedMotion,BM-64,npm run build,"Rows move without animation when the PC asks for less motion"
+Sidebar-OpensEveryPage,BM-65,npm run build,"The sidebar lists the seven pages with the Health count. Each opens at its old address and is the only one marked as current"
+Sidebar-FoldsToIcons,BM-65,npm run build,"The sidebar folds to icons, stays folded after a reload, and shows a name on hover and on keyboard focus"

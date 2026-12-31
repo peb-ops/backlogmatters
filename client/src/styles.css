@@ -325,37 +325,149 @@ footer {
   justify-content: flex-end;
 }
 
-.tabs {
-  display: flex;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: var(--space-3);
-  overflow-x: auto;
+/* A project has its pages in a bar on the left. */
+main:has(> .project-page) {
+  max-width: none;
+  padding: 0;
 }
 
-.tabs a,
-.tabs button {
-  padding: var(--space-2) 14px;
+.project-page {
+  --sidebar: 190px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  /* The screen without the top bar. */
+  min-height: calc(100vh - 53px);
+}
+
+/* The bar's background runs along the whole page, while its links stay in view. */
+.project-page::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: var(--sidebar);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.page {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-4) 20px 80px;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3) var(--space-2);
+  /* Leaves the line on its right to the background above. */
+  margin-right: 1px;
+  background: var(--surface);
+}
+
+.sidebar a,
+.sidebar button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control);
+  padding: 0 10px;
+  border-radius: var(--radius-s);
   color: var(--muted);
   text-decoration: none;
-  border-bottom: 2px solid transparent;
   white-space: nowrap;
 }
 
-.tabs button {
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  font: inherit;
-  cursor: pointer;
+.sidebar svg {
+  flex: none;
 }
 
-.tabs a.active,
-.tabs button.active {
+.sidebar button {
+  margin-top: var(--space-3);
+}
+
+.sidebar a:hover {
   color: var(--text);
-  border-bottom-color: var(--accent);
+  background: var(--bg);
+}
+
+.sidebar [aria-current] {
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: inset 3px 0 var(--accent);
   font-weight: 600;
+}
+
+.sidebar .count {
+  margin-left: auto;
+}
+
+@media (min-width: 701px) {
+  .narrow {
+    --sidebar: 57px;
+  }
+
+  /* Only out of sight, so a screen reader still says the name. */
+  .narrow .name {
+    position: absolute;
+    left: calc(100% + var(--space-2));
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-s);
+    background: var(--text);
+    color: var(--bg);
+    font-size: var(--text-m);
+    font-weight: 400;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .narrow :is(:hover, :focus-visible) > .name {
+    opacity: 1;
+  }
+
+  .narrow .count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0 var(--space-1);
+    line-height: 1.3;
+  }
+}
+
+@media (max-width: 700px) {
+  .project-page {
+    --sidebar: 0px;
+    display: block;
+  }
+
+  .project-page::before {
+    display: none;
+  }
+
+  .sidebar {
+    position: static;
+    flex-direction: row;
+    padding: var(--space-1) var(--space-2);
+    margin-right: 0;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .sidebar a {
+    flex-shrink: 0;
+  }
+
+  .sidebar button {
+    display: none;
+  }
 }
 
 .count {
@@ -1301,7 +1413,7 @@ td.actions button {
 /* Its own scroll area, so the sticky heads and stories stick inside it. Wider than the page's text column when there is room. */
 .kanban {
   --story-width: 300px;
-  --wide: max(100%, min(1600px, 100vw - 60px));
+  --wide: max(100%, min(1600px, 100vw - var(--sidebar) - 60px));
   --muted: #514d68;
   --should: #7a4a00;
   --could: #14588f;
@@ -1320,7 +1432,7 @@ td.actions button {
   --finished-text: #14573a;
   width: var(--wide);
   margin-left: calc((100% - var(--wide)) / 2);
-  max-height: calc(100vh - 230px);
+  max-height: calc(100vh - 180px);
   overflow: auto;
   padding: 0 14px 14px;
   background: var(--surface);
@@ -1975,7 +2087,7 @@ button.pressed {
   summary,
   .check,
   .topbar a,
-  .tabs a,
+  .sidebar a,
   a.title {
     /* Compact controls elsewhere have more specific sizes; a finger still needs this much. */
     min-width: 44px !important;
@@ -1986,7 +2098,7 @@ button.pressed {
   /* The fixed minimum width above would let these shrink to less than their text. */
   button:not(.link),
   .button,
-  .tabs a,
+  .sidebar a,
   .topbar a {
     flex-shrink: 0;
   }

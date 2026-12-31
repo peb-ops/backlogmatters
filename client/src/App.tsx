@@ -85,7 +85,7 @@ function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean;
 
   return (
     <>
-      <nav className="topbar">
+      <nav className="topbar" aria-label="Main">
         <a className="brand" href="#/">
           BacklogMatters
         </a>

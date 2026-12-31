@@ -11,15 +11,25 @@ import { PriorityMap } from './Map';
 import { Plan } from './Plan';
 import { Settings } from './Settings';
 
-const TABS = [
-  ['board', 'Board'],
-  ['backlog', 'Backlog'],
-  ['epics', 'Epics'],
-  ['plan', 'Plan'],
-  ['map', 'Priority map'],
-  ['health', 'Health'],
-  ['settings', 'Settings'],
+/** Address, name and icon of each page: the daily ones first. */
+const PAGES = [
+  ['board', 'Board', 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z'],
+  ['backlog', 'Backlog', 'M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01'],
+  ['plan', 'Plan', 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4'],
+  ['epics', 'Epics', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5'],
+  ['map', 'Priority map', 'M4 4h16v16H4zM4 12h16M12 4v16'],
+  ['health', 'Health', 'M3 12h4l3-8 4 16 3-8h4'],
+  ['settings', 'Settings', 'M4 7h8M18 7h2M4 17h2M12 17h8M15 4v6M9 14v6'],
 ] as const;
+const NARROW_KEY = 'bm.sidebar.narrow';
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}
 
 interface Props {
   id: number;
@@ -34,6 +44,8 @@ export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<number | null>(null);
+  const [narrow, setNarrow] = useState(() => localStorage.getItem(NARROW_KEY) === '1');
+  useEffect(() => localStorage.setItem(NARROW_KEY, narrow ? '1' : '0'), [narrow]);
   useEffect(() => {
     if (itemId) setOpenId(itemId);
   }, [itemId]);
@@ -88,46 +100,53 @@ export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
   const flagged = ctx.issues.size;
 
   return (
-    <>
-      <div className="heading">
-        <h1>
-          <span className="chip">{project.key}</span> {project.name}
-        </h1>
-        {project.archived && <span className="chip muted">Archived</span>}
-        {!ctx.canEdit && <span className="chip muted">Read only</span>}
-      </div>
-      <div className="tabs">
-        {TABS.map(([name, label]) => (
-          <a key={name} href={`#/p/${id}/${name}`} className={tab === name ? 'active' : ''}>
-            {label}
+    <div className={narrow ? 'project-page narrow' : 'project-page'}>
+      <nav className="sidebar" aria-label="Project pages">
+        {PAGES.map(([name, label, icon]) => (
+          <a key={name} href={`#/p/${id}/${name}`} aria-current={tab === name ? 'page' : undefined}>
+            <Icon path={icon} />
+            <span className="name">{label}</span>
             {name === 'health' && flagged > 0 && <span className="count">{flagged}</span>}
           </a>
         ))}
-      </div>
-      {tab === 'board' ? (
-        <BoardView ctx={ctx} />
-      ) : tab === 'map' ? (
-        <PriorityMap ctx={ctx} />
-      ) : tab === 'plan' ? (
-        <Plan ctx={ctx} />
-      ) : tab === 'epics' ? (
-        <Epics ctx={ctx} />
-      ) : tab === 'health' ? (
-        <Health ctx={ctx} />
-      ) : tab === 'settings' ? (
-        <Settings ctx={ctx} />
-      ) : (
-        <Backlog ctx={ctx} />
-      )}
-      {openItem && <ItemDialog key={openItem.id} ctx={ctx} item={openItem} onClose={close} />}
-      {error && (
-        <div className="toast" role="alert">
-          {error}
-          <button className="ghost" onClick={() => setError('')} aria-label="Dismiss">
-            ✕
-          </button>
+        <button className="ghost" onClick={() => setNarrow(!narrow)}>
+          <Icon path={narrow ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'} />
+          <span className="name">{narrow ? 'Show names' : 'Hide names'}</span>
+        </button>
+      </nav>
+      <div className="page">
+        <div className="heading">
+          <h1>
+            <span className="chip">{project.key}</span> {project.name}
+          </h1>
+          {project.archived && <span className="chip muted">Archived</span>}
+          {!ctx.canEdit && <span className="chip muted">Read only</span>}
         </div>
-      )}
-    </>
+        {tab === 'board' ? (
+          <BoardView ctx={ctx} />
+        ) : tab === 'map' ? (
+          <PriorityMap ctx={ctx} />
+        ) : tab === 'plan' ? (
+          <Plan ctx={ctx} />
+        ) : tab === 'epics' ? (
+          <Epics ctx={ctx} />
+        ) : tab === 'health' ? (
+          <Health ctx={ctx} />
+        ) : tab === 'settings' ? (
+          <Settings ctx={ctx} />
+        ) : (
+          <Backlog ctx={ctx} />
+        )}
+        {openItem && <ItemDialog key={openItem.id} ctx={ctx} item={openItem} onClose={close} />}
+        {error && (
+          <div className="toast" role="alert">
+            {error}
+            <button className="ghost" onClick={() => setError('')} aria-label="Dismiss">
+              ✕
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

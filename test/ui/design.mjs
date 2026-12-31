@@ -73,7 +73,7 @@ function smallTargets() {
 
 /** Runs in the page: buttons and tabs that are narrower than their own text, so that it runs into the next one. */
 function squeezed() {
-  return [...document.querySelectorAll('button, .button, .tabs a, .topbar a')]
+  return [...document.querySelectorAll('button, .button, .sidebar a, .topbar a')]
     .filter((el) => el.checkVisibility() && getComputedStyle(el).overflowX === 'visible' && el.scrollWidth > el.clientWidth + 1)
     .map((el) => `squeezed ${el.tagName.toLowerCase()}.${el.className} "${el.textContent.trim().slice(0, 25)}"`);
 }
@@ -110,7 +110,7 @@ export async function design({ page, base, step, outDir }) {
 
   const pages = [
     ['projects', '#/', 'a.card'],
-    ...PAGES.map((name) => [name, `#/p/${id}/${name}`, '.tabs']),
+    ...PAGES.map((name) => [name, `#/p/${id}/${name}`, '.sidebar']),
     ['item', `#/p/${id}/backlog/${tasks[1].id}`, '.modal'],
     ['search', '#/search?q=card', 'main a'],
   ];
@@ -195,5 +195,49 @@ export async function design({ page, base, step, outDir }) {
     await visit(pages[1]);
     assert.equal(await duration('no-preference'), '0.25s');
     assert.equal(await duration('reduce'), '0s');
+  });
+
+  const links = page.locator('.sidebar a');
+  await step('the sidebar opens every page and marks the current one', async () => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await visit(pages[1]);
+    assert.deepEqual(await links.locator('.name').allInnerTexts(), ['Board', 'Backlog', 'Plan', 'Epics', 'Priority map', 'Health', 'Settings']);
+    assert(Number(await links.locator('.count').innerText()) > 0, 'Health has no count');
+    for (const [i, name] of ['board', 'backlog', 'plan', 'epics', 'map', 'health', 'settings'].entries()) {
+      await links.nth(i).click();
+      await page.locator(`.sidebar a[aria-current="page"][href$="/${name}"]`).waitFor({ timeout: 3000 });
+      assert.equal(new URL(page.url()).hash, `#/p/${id}/${name}`);
+      assert.equal(await page.locator('.sidebar [aria-current]').count(), 1);
+    }
+    // Epics is a short page, so it has nothing to scroll.
+    await visit(['epics', `#/p/${id}/epics`, '.sidebar']);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 900);
+  });
+
+  await step('the sidebar folds to icons and remembers it', async () => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await visit(pages[1]);
+    const width = async () => (await page.locator('.sidebar').boundingBox()).width;
+    const shown = (i) => links.nth(i).locator('.name').evaluate((el) => el.checkVisibility({ opacityProperty: true }));
+    const wide = await width();
+    await page.getByRole('button', { name: 'Hide names' }).click();
+    try {
+      await page.reload();
+      await page.getByRole('button', { name: 'Show names' }).waitFor();
+      assert((await width()) < 60 && wide > 150, `${wide} px became ${await width()} px`);
+      await page.mouse.move(700, 600);
+      assert(!(await shown(2)), 'a name shows without hover');
+      await links.nth(2).hover();
+      assert(await shown(2), 'no name on hover');
+      await page.screenshot({ path: path.join(outDir, 'sidebar-icons.png') });
+      await page.mouse.move(700, 600);
+      await links.nth(2).focus();
+      await page.keyboard.press('Tab');
+      assert(await shown(3), 'no name on keyboard focus');
+      await page.getByRole('link', { name: 'Plan', exact: true }).waitFor({ timeout: 3000 });
+    } finally {
+      await page.getByRole('button', { name: 'Show names' }).click();
+    }
+    assert.equal(await width(), wide);
   });
 }

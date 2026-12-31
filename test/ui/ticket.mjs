@@ -452,7 +452,7 @@ export async function ticket({ page, base, step }) {
     await api('PATCH', `/items/${story.id}`, { releaseId: release.id, effort: 8, moscow: 'must' });
     await api('PATCH', `/items/${task.id}`, { releaseId: release.id, effort: 3, moscow: 'must' });
     const loose = await api('POST', `/projects/${id}/items`, { title: 'Whole story', type: 'story', effort: 1, releaseId: release.id });
-    const tab = (name) => page.locator('.tabs a', { hasText: name }).click();
+    const tab = (name) => page.locator('.sidebar a', { hasText: name }).click();
     await page.reload();
     await tab('Plan');
     const plan = page.locator('section.column', { has: page.locator('h2', { hasText: 'Week 1' }) });

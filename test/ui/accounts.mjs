@@ -44,12 +44,12 @@ export async function accounts({ page, base, step }) {
     await page.getByRole('button', { name: 'New project' }).click();
     await modal.locator('input').first().fill('Shared Things');
     await page.getByRole('button', { name: 'Create project' }).click();
-    await page.locator('.tabs').waitFor();
+    await page.locator('.sidebar').waitFor();
     await page.getByLabel('Type', { exact: true }).selectOption('story');
     await page.getByPlaceholder('Add an item and press Enter').fill('First item');
     await page.keyboard.press('Enter');
     await page.locator('ol.rows li').first().waitFor();
-    await page.locator('.tabs a', { hasText: 'Settings' }).click();
+    await page.locator('.sidebar a', { hasText: 'Settings' }).click();
     await page.getByText('Who has access').waitFor();
     assert(!(await page.locator('section.card', { hasText: /^Backup/ }).count()), 'project settings offer backup with accounts on');
     const add = page.getByLabel('Add a person');
@@ -60,14 +60,14 @@ export async function accounts({ page, base, step }) {
   });
 
   await step('board: "Only mine" shows the items assigned to me', async () => {
-    await page.locator('.tabs a', { hasText: 'Backlog' }).click();
+    await page.locator('.sidebar a', { hasText: 'Backlog' }).click();
     await page.getByPlaceholder('Add an item and press Enter').fill('Second item');
     await page.keyboard.press('Enter');
     await page.locator('ol.rows li .title', { hasText: 'First item' }).click();
     await modal.getByLabel('Assignee').selectOption({ label: 'Admin Person' });
     await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
-    await page.locator('.tabs a', { hasText: 'Board' }).click();
+    await page.locator('.sidebar a', { hasText: 'Board' }).click();
     await page.locator('.card-item').nth(1).waitFor({ timeout: 3000 });
     await page.getByRole('button', { name: 'Only mine' }).click();
     const titles = await page.locator('.card-item .card-title').allInnerTexts();
@@ -76,7 +76,7 @@ export async function accounts({ page, base, step }) {
   });
 
   await step('add a task to a story', async () => {
-    await page.locator('.tabs a', { hasText: 'Backlog' }).click();
+    await page.locator('.sidebar a', { hasText: 'Backlog' }).click();
     await page.locator('ol.rows li .title', { hasText: 'First item' }).click();
     await modal.getByLabel('Add a task').fill('Part one');
     await page.keyboard.press('Enter');
@@ -184,7 +184,7 @@ export async function accounts({ page, base, step }) {
     await modal.locator('.activity li', { hasText: 'created the item' }).waitFor({ timeout: 3000 });
     assert(!(await modal.getByLabel('Comment', { exact: true }).count()), 'viewer can comment');
     await page.keyboard.press('Escape');
-    await page.locator('.tabs a', { hasText: 'Board' }).click();
+    await page.locator('.sidebar a', { hasText: 'Board' }).click();
     const card = page.locator('.card-item', { hasText: 'Part one' });
     await card.waitFor({ timeout: 3000 });
     assert(!(await page.getByRole('button', { name: 'Clear done' }).count()), 'viewer sees Clear done');

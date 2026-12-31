@@ -4,7 +4,7 @@ import path from 'node:path';
 import { assert, drag } from './harness.mjs';
 
 export async function singleUser({ page, base, step, outDir }) {
-  const tab = (name) => page.locator('.tabs a', { hasText: name }).click();
+  const tab = (name) => page.locator('.sidebar a', { hasText: name }).click();
   const rows = page.locator('ol.rows li');
   const rowTitles = () => page.locator('ol.rows li .title').allInnerTexts();
   const modal = page.locator('.modal');
@@ -46,7 +46,7 @@ export async function singleUser({ page, base, step, outDir }) {
   await step('create a project', async () => {
     await modal.locator('input').nth(1).fill('WS');
     await page.getByRole('button', { name: 'Create project' }).click();
-    await page.locator('.tabs').waitFor({ timeout: 5000 });
+    await page.locator('.sidebar').waitFor({ timeout: 5000 });
   });
 
   const titles = ['Checkout page', 'Payment provider integration', 'Order emails', 'Wishlist', 'Dark mode', 'Gift cards'];
