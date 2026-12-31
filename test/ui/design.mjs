@@ -110,7 +110,7 @@ export async function design({ page, base, step, outDir }) {
 
   const pages = [
     ['projects', '#/', 'a.card'],
-    ...PAGES.map((name) => [name, `#/p/${id}/${name}`, '.sidebar']),
+    ...PAGES.map((name) => [name, `#/p/${id}/${name}`, '.page']),
     ['item', `#/p/${id}/backlog/${tasks[1].id}`, '.modal'],
     ['search', '#/search?q=card', 'main a'],
   ];
@@ -177,6 +177,11 @@ export async function design({ page, base, step, outDir }) {
         await phone.screenshot({ path: path.join(outDir, `${target[0]}-touch.png`), fullPage: true });
         small.push(...[...(await phone.evaluate(smallTargets)), ...(await phone.evaluate(squeezed))].map((text) => `${target[0]}: ${text}`));
       }
+      await visit(pages[1], phone);
+      await phone.getByRole('button', { name: 'Project pages' }).tap();
+      await phone.locator('.sidebar').waitFor();
+      await phone.screenshot({ path: path.join(outDir, 'pages-touch.png') });
+      small.push(...(await phone.evaluate(smallTargets)).map((text) => `pages: ${text}`));
     } finally {
       await context.close();
     }
@@ -210,7 +215,7 @@ export async function design({ page, base, step, outDir }) {
       assert.equal(await page.locator('.sidebar [aria-current]').count(), 1);
     }
     // Epics is a short page, so it has nothing to scroll.
-    await visit(['epics', `#/p/${id}/epics`, '.sidebar']);
+    await visit(['epics', `#/p/${id}/epics`, '.page']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 900);
   });
 
@@ -253,6 +258,7 @@ export async function design({ page, base, step, outDir }) {
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await visit(pages[1]);
+      if (width === 390) await page.getByRole('button', { name: 'Project pages' }).click();
       await page.getByRole('button', { name: 'Switch project: Design' }).click();
       await items.first().waitFor();
       assert.deepEqual(await items.locator('strong').allInnerTexts(), ['Second project', 'All projects']);
@@ -261,6 +267,7 @@ export async function design({ page, base, step, outDir }) {
       await heading('Second project');
       assert(new URL(page.url()).hash.startsWith(`#/p/${other.id}`));
     }
+    await page.setViewportSize({ width: 1366, height: 900 });
     await page.getByRole('button', { name: 'Switch project: Second project' }).focus();
     await page.keyboard.press('Enter');
     await items.first().waitFor();
@@ -270,5 +277,51 @@ export async function design({ page, base, step, outDir }) {
     await page.getByRole('menuitem', { name: 'All projects' }).click();
     await page.locator('a.card').first().waitFor({ timeout: 3000 });
     assert.equal(new URL(page.url()).hash, '#/');
+  });
+
+  await step('on a phone the sidebar is a menu that closes and gives focus back', async () => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await visit(pages[1]);
+    const button = page.getByRole('button', { name: 'Project pages' });
+    const sidebar = page.locator('.sidebar');
+    const closed = async (how) => {
+      await sidebar.waitFor({ state: 'hidden', timeout: 3000 });
+      await page.waitForFunction(() => document.activeElement?.matches('.pages-button'), null, { timeout: 3000 }).catch(() => assert.fail(`no focus on the button after ${how}`));
+    };
+    assert(!(await sidebar.isVisible()), 'the sidebar is open at the start');
+    await button.click();
+    assert.equal((await sidebar.boundingBox()).height, 900);
+    await links.filter({ hasText: 'Plan' }).click();
+    await closed('a choice');
+    assert(new URL(page.url()).hash.endsWith('/plan'));
+    await button.press('Enter');
+    await page.keyboard.press('Tab');
+    assert(await sidebar.evaluate((el) => el.contains(document.activeElement)), 'Tab does not go into the menu');
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem').first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem').first().waitFor({ state: 'hidden' });
+    assert(await sidebar.isVisible(), 'Escape in the project list closed the sidebar too');
+    await page.keyboard.press('Escape');
+    await closed('Escape');
+    await button.click();
+    await sidebar.waitFor();
+    await page.mouse.click(370, 500);
+    await closed('a tap outside');
+  });
+
+  await step('nothing but the board scrolls sideways on a phone', async () => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const wide = [];
+    for (const target of pages) {
+      await visit(target);
+      const found = await page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll('body *:not(input, textarea, select)')]
+          .filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest('.kanban') && (el === document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX)))
+          .map((el) => `${el.tagName.toLowerCase()}.${el.className} ${el.scrollWidth} > ${el.clientWidth}`),
+      );
+      wide.push(...found.map((text) => `${target[0]}: ${text}`));
+    }
+    assert(!wide.length, wide.join('; '));
   });
 }

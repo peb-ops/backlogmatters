@@ -358,9 +358,10 @@ main:has(> .project-page) {
   padding: var(--space-4) 20px 80px;
 }
 
+/* It is a popover for phones; on a wide screen it is always there. */
 .sidebar {
   position: sticky;
-  top: 0;
+  inset: 0 auto auto;
   z-index: 15;
   align-self: start;
   display: flex;
@@ -368,8 +369,17 @@ main:has(> .project-page) {
   gap: 2px;
   padding: var(--space-3) var(--space-2);
   /* Leaves the line on its right to the background above. */
-  margin-right: 1px;
+  margin: 0 1px 0 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  overflow: visible;
+  color: inherit;
   background: var(--surface);
+}
+
+.pages-button {
+  display: none;
 }
 
 .sidebar > a,
@@ -475,34 +485,33 @@ main:has(> .project-page) {
     display: none;
   }
 
+  .pages-button {
+    display: flex;
+    align-items: center;
+  }
+
   .sidebar {
-    position: static;
-    flex-direction: row;
-    padding: var(--space-1) var(--space-2);
-    margin-right: 0;
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
+    position: fixed;
+    inset: 0 auto 0 0;
+    align-self: stretch;
+    width: min(300px, 85vw);
+    height: auto;
+    margin: 0;
+    overflow-y: auto;
   }
 
-  .sidebar a {
-    flex-shrink: 0;
-  }
-
+  .sidebar:not(:popover-open),
   .sidebar > button {
     display: none;
   }
 
-  .sidebar > .menu {
-    flex-shrink: 0;
-    max-width: 45vw;
-    margin-bottom: 0;
+  .sidebar::backdrop {
+    background: rgba(0, 0, 0, 0.45);
   }
 
-  /* The strip scrolls sideways and would cut off a list inside it. */
   .sidebar .menu-list {
-    position: fixed;
-    top: auto;
-    left: var(--space-2);
+    width: 100%;
+    min-width: 0;
   }
 }
 
@@ -892,6 +901,32 @@ a.card.project h2 {
 
 .tray .pill {
   max-width: 260px;
+}
+
+@media (max-width: 700px) {
+  /* All sizes side by side, with the priority above its row. */
+  .map {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+
+  .map > :first-child,
+  .map-head small {
+    display: none;
+  }
+
+  .map-side {
+    grid-column: 1 / -1;
+  }
+
+  .map .pill {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    width: 100%;
+    padding: var(--space-1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ---- lists ---- */

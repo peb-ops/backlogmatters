@@ -4,7 +4,7 @@ import { api, type Outdated } from './api';
 import { Bell } from './Bell';
 import { Admin } from './pages/Admin';
 import { Account, Login, Setup } from './pages/Auth';
-import { ProjectPage } from './pages/Project';
+import { Icon, ProjectPage } from './pages/Project';
 import { Projects } from './pages/Projects';
 import { Search } from './pages/Search';
 
@@ -86,6 +86,12 @@ function Shell({ user, accounts, onSignedOut }: { user: User; accounts: boolean;
   return (
     <>
       <nav className="topbar" aria-label="Main">
+        {page === 'p' && (
+          // React 18 has no types for the popover attributes.
+          <button className="ghost pages-button" aria-label="Project pages" {...{ popovertarget: 'project-pages' }}>
+            <Icon path="M4 6h16M4 12h16M4 18h16" />
+          </button>
+        )}
         <a className="brand" href="#/">
           BacklogMatters
         </a>

@@ -24,12 +24,17 @@ const PAGES = [
 ] as const;
 const NARROW_KEY = 'bm.sidebar.narrow';
 
-function Icon({ path }: { path: string }) {
+export function Icon({ path }: { path: string }) {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={path} />
     </svg>
   );
+}
+
+/** The browser does this itself after Escape, but not after a tap outside the menu. */
+function returnFocus(e: Event) {
+  if ((e as ToggleEvent).newState === 'closed') document.querySelector<HTMLElement>('.pages-button')?.focus();
 }
 
 interface Props {
@@ -106,7 +111,14 @@ export function ProjectPage({ id, tab, itemId, user, accounts }: Props) {
 
   return (
     <div className={narrow ? 'project-page narrow' : 'project-page'}>
-      <nav className="sidebar" aria-label="Project pages">
+      <nav
+        id="project-pages"
+        className="sidebar"
+        aria-label="Project pages"
+        ref={(el) => el?.addEventListener('toggle', returnFocus)}
+        onClick={(e) => (e.target as Element).closest('a, [role=menuitem]') && e.currentTarget.hidePopover()}
+        {...{ popover: 'auto' }}
+      >
         <Menu
           name="Switch project"
           value={project.name}

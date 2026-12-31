@@ -81,7 +81,8 @@ export function Menu(props: { name: string; value?: string; className?: string; 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (!open) return;
     if (e.key === 'Escape') {
-      // Only closes the menu, not the dialog around it.
+      // Only closes the menu, not the dialog or sidebar around it.
+      e.preventDefault();
       e.stopPropagation();
       return close();
     }
