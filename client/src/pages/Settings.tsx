@@ -11,21 +11,31 @@ import { Webhook } from './Webhook';
 const CATEGORY_LABEL: Record<StatusCategory, string> = { todo: 'To do', in_progress: 'In progress', done: 'Done' };
 
 export function Settings({ ctx }: { ctx: ProjectCtx }) {
+  const sections = [
+    ctx.isOwner && { name: 'Project details', body: <Details ctx={ctx} /> },
+    ctx.isOwner && ctx.accounts && { name: 'Who has access', body: <Members ctx={ctx} /> },
+    { name: 'Workflow', body: <Workflow ctx={ctx} /> },
+    { name: 'Labels', body: <Labels ctx={ctx} /> },
+    { name: 'Import and export', body: <Transfer ctx={ctx} /> },
+    !ctx.accounts && { name: 'Backup', body: <Backup /> },
+    ctx.user.role === 'admin' && { name: 'Webhook', body: <Webhook projectId={ctx.board.project.id} /> },
+  ].filter((section) => !!section);
   return (
     <>
-      <Workflow ctx={ctx} />
-      <Labels ctx={ctx} />
-      <Transfer ctx={ctx} />
-      {!ctx.accounts && <Backup />}
-      {ctx.user.role === 'admin' && <Webhook projectId={ctx.board.project.id} />}
-      {ctx.isOwner ? (
-        <>
-          <Details ctx={ctx} />
-          {ctx.accounts && <Members ctx={ctx} />}
-        </>
-      ) : (
-        <p className="muted">Only the project owner or an administrator can change the project details and who has access.</p>
-      )}
+      {/* Buttons, because the address after # names the page. */}
+      <nav className="section-links" aria-label="Settings sections">
+        {sections.map(({ name }) => (
+          <button key={name} className="link" onClick={() => document.getElementById(`settings-${name}`)?.focus()}>
+            {name}
+          </button>
+        ))}
+      </nav>
+      {!ctx.isOwner && <p className="muted">Only the project owner or an administrator can change the project details and who has access.</p>}
+      {sections.map(({ name, body }) => (
+        <div key={name} id={`settings-${name}`} className="settings-section" role="group" aria-label={name} tabIndex={-1}>
+          {body}
+        </div>
+      ))}
     </>
   );
 }

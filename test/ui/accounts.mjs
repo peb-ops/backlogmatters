@@ -50,7 +50,7 @@ export async function accounts({ page, base, step }) {
     await page.keyboard.press('Enter');
     await page.locator('ol.rows li').first().waitFor();
     await page.locator('.sidebar a', { hasText: 'Settings' }).click();
-    await page.getByText('Who has access').waitFor();
+    await page.getByRole('heading', { name: 'Who has access' }).waitFor();
     assert(!(await page.locator('section.card', { hasText: /^Backup/ }).count()), 'project settings offer backup with accounts on');
     const add = page.getByLabel('Add a person');
     const option = (await add.locator('option').allInnerTexts()).find((t) => t.includes('viewer1'));
@@ -192,6 +192,13 @@ export async function accounts({ page, base, step }) {
     assert(!(await page.getByRole('button', { name: 'Board options' }).count()), 'viewer sees Board options');
     assert((await card.getAttribute('aria-disabled')) === 'true', 'viewer can drag cards');
     for (const name of ['New board', 'Add a story']) assert(!(await page.getByRole('button', { name }).count()), `viewer sees ${name}`);
+  });
+
+  await step('a viewer gets links only to the settings they can see', async () => {
+    await page.locator('.sidebar a', { hasText: 'Settings' }).click();
+    await page.locator('.section-links').waitFor({ timeout: 3000 });
+    const names = (await page.locator('.section-links button').allInnerTexts()).join();
+    assert(names === 'Workflow,Labels,Import and export', `viewer sees links to ${names}`);
   });
 
   await step('a viewer cannot drag or move items on the Plan page', async () => {

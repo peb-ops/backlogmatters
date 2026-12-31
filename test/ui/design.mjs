@@ -863,4 +863,24 @@ export async function design({ page, base, step, outDir }) {
     for (const heading of ['No priority', 'No size', 'No acceptance criteria', 'Not in an epic']) assert.equal(await row(heading).locator(':scope > .muted').count(), 0, `${heading} is repeated`);
     assert.equal(await row('Possible duplicate').locator(':scope > .muted').innerText(), `Title is similar to #${story.number}`);
   });
+
+  await step('Settings links go to their sections', async () => {
+    await page.setViewportSize({ width: 1366, height: 700 });
+    await visit(['settings', `#/p/${id}/settings`, '.section-links']);
+    const names = await page.locator('.section-links button').allInnerTexts();
+    assert.deepEqual(names, ['Project details', 'Workflow', 'Labels', 'Import and export', 'Backup', 'Webhook']);
+    assert.deepEqual(await page.locator('.settings-section h2').allInnerTexts(), names);
+    const address = page.url();
+    for (const name of names) {
+      await page.getByRole('button', { name, exact: true }).first().focus();
+      await page.keyboard.press('Enter');
+      const target = await page.evaluate(() => ({ name: document.activeElement.getAttribute('aria-label'), top: document.activeElement.getBoundingClientRect().top }));
+      assert.equal(target.name, name);
+      assert(target.top >= 0 && target.top < 700, `${name} is at ${target.top} px`);
+      assert.equal(page.url(), address);
+    }
+    // The next Tab goes into the section.
+    await page.keyboard.press('Tab');
+    assert(await page.evaluate(() => !!document.activeElement.closest('[id="settings-Webhook"]')), 'Tab leaves the section');
+  });
 }
