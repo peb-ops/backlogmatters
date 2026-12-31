@@ -695,4 +695,63 @@ export async function design({ page, base, step, outDir }) {
       await context.close();
     }
   });
+
+  await step('Plan shows readable titles and moves items from a menu', async () => {
+    const p = await api('POST', '/projects', { name: 'Planning', key: 'PLA' });
+    const release = (name, more) => api('POST', `/projects/${p.id}/releases`, { name, ...more });
+    const next = await release('Next', { capacity: 2 });
+    await release('Later');
+    const old = await release('Past', { status: 'done' });
+    const add = (title, more) => api('POST', `/projects/${p.id}/items`, { title, type: 'task', effort: 3, moscow: 'must', ...more });
+    const long = 'A customer wants to see every payment of the last few months';
+    assert.equal(long.length, 60);
+    const item = await add(long);
+    await add(`B${long.slice(1)}`, { releaseId: next.id });
+    await add('Finished work', { releaseId: old.id });
+    const target = ['planning', `#/p/${p.id}/plan`, '.plan'];
+    const column = (name) => page.locator('section.column', { has: page.locator('h2', { hasText: name }) });
+    const inColumn = (name) => column(name).locator('.title', { hasText: long }).waitFor({ timeout: 3000 });
+    const menu = page.getByRole('button', { name: `Move ${long} to` });
+    const pick = (name, on = page) => on.getByRole('menuitemradio', { name });
+
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await visit(target);
+    const lines = await page.locator('.plan li .title').evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))));
+    assert(lines.length === 2 && Math.max(...lines) <= 2, `titles take ${lines.join(', ')} lines`);
+    const [left, right] = [await column('Unscheduled').boundingBox(), await column('Next').boundingBox()];
+    assert(left.x + left.width <= right.x, 'Unscheduled is not on the left');
+    await column('Next').getByText('Over capacity by 1 pt').waitFor({ timeout: 3000 });
+    assert.equal(await page.getByText('Finished work').count(), 0, 'a finished sprint is not folded');
+    await page.getByRole('button', { name: 'Items of Past: 1' }).click();
+    await page.getByText('Finished work').waitFor({ timeout: 3000 });
+
+    await menu.click();
+    await page.screenshot({ path: path.join(outDir, 'plan-menu.png') });
+    await pick('Next').click();
+    await inColumn('Next');
+    await column('Next').getByText('Over capacity by 4 pt').waitFor({ timeout: 3000 });
+    await page.waitForFunction((name) => document.activeElement?.getAttribute('aria-label')?.startsWith(name), `Move ${long} to`, { timeout: 3000 });
+    // The menu starts on the present place, and "Later" comes after "Next".
+    await page.keyboard.press('Enter');
+    await pick('Next').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await inColumn('Later');
+
+    const context = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+      const phone = await context.newPage();
+      await visit(target, phone);
+      await phone.getByRole('button', { name: `Move ${long} to` }).tap();
+      const list = await phone.locator('.plan .menu-list').boundingBox();
+      assert(list.x >= 0 && list.x + list.width <= 390, 'the menu runs off the phone');
+      await phone.screenshot({ path: path.join(outDir, 'plan-touch-menu.png') });
+      await pick('Unscheduled', phone).tap();
+      await phone.locator('section.column', { hasText: 'Unscheduled' }).first().locator('.title', { hasText: long }).waitFor({ timeout: 3000 });
+    } finally {
+      await context.close();
+    }
+    const { items } = await (await fetch(`${base}/api/projects/${p.id}/board`)).json();
+    assert.equal(items.find((i) => i.id === item.id).releaseId, null);
+  });
 }

@@ -3,7 +3,7 @@ import type { Item, Release, ReleaseStatus } from '../../../shared/types';
 import { api } from '../api';
 import { points, type ProjectCtx } from '../board';
 import { MOSCOW, MOSCOW_LABEL, MUST_SHARE_LIMIT, counted, sizeOf } from '../../../shared/logic';
-import { Field, Modal, MoscowChip, toNumber } from '../ui';
+import { Chevron, Field, Menu, Modal, MoscowChip, toNumber } from '../ui';
 import { BurndownDialog } from '../Burndown';
 
 const STATUS: Record<ReleaseStatus, string> = { planned: 'Planned', active: 'Active', done: 'Done' };
@@ -25,9 +25,12 @@ export function Plan({ ctx }: { ctx: ProjectCtx }) {
       </div>
       <div className="grid plan">
         <Column ctx={ctx} title="Unscheduled" items={unscheduled} />
-        {board.releases.map((r) => (
-          <Column key={r.id} ctx={ctx} title={r.name} release={r} items={board.items.filter((i) => i.releaseId === r.id)} onEdit={canEdit ? () => setEditing(r) : undefined} />
-        ))}
+        <div className="releases">
+          {board.releases.map((r) => (
+            <Column key={r.id} ctx={ctx} title={r.name} release={r} items={board.items.filter((i) => i.releaseId === r.id)} onEdit={canEdit ? () => setEditing(r) : undefined} />
+          ))}
+          {board.releases.length === 0 && <p className="empty">No sprints or releases yet.</p>}
+        </div>
       </div>
       {editing && <ReleaseForm ctx={ctx} release={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
@@ -37,12 +40,20 @@ export function Plan({ ctx }: { ctx: ProjectCtx }) {
 function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?: Release; onEdit?: () => void }) {
   const { ctx, release, items } = props;
   const [chart, setChart] = useState(false);
+  const finished = release?.status === 'done';
+  const [unfolded, setUnfolded] = useState(false);
   const used = points(items, ctx.board.items);
   const unestimated = counted(items, ctx.board.items).filter((i) => i.effort == null).length;
   const over = release?.capacity != null && used > release.capacity;
   const split = MOSCOW.map((moscow) => ({ moscow, pts: points(items.filter((i) => i.moscow === moscow), ctx.board.items) })).filter((s) => s.pts > 0);
   const categorised = split.reduce((sum, s) => sum + s.pts, 0);
   const mustShare = release?.capacity ? (split.find((s) => s.moscow === 'must')?.pts ?? 0) / release.capacity : 0;
+
+  async function move(item: Item, releaseId: number | null) {
+    if (releaseId === item.releaseId || !(await ctx.run(() => api('PATCH', `/items/${item.id}`, { releaseId })))) return;
+    // The row is now in another list; the keyboard goes on from there.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#plan-${item.id} .menu > button`)?.focus());
+  }
 
   return (
     <section className="card column">
@@ -66,11 +77,11 @@ function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?
           {release.startDate ?? '…'} to {release.endDate ?? '…'}
         </p>
       )}
-      <p className={over ? 'meta over' : 'meta'}>
+      <p className="meta">
         {used} pt{release?.capacity != null && ` of ${release.capacity} capacity`}
-        {over && ` · over by ${used - release!.capacity!}`}
         {unestimated > 0 && ` · ${unestimated} not estimated`}
       </p>
+      {over && <p className="meta over">⚠ Over capacity by {used - release!.capacity!} pt</p>}
       {release?.capacity != null && release.capacity > 0 && (
         <div className="meter stacked">
           {split.map((s) => (
@@ -85,39 +96,49 @@ function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?
           Must-haves take {Math.round(mustShare * 100)}% of capacity. Aim for {MUST_SHARE_LIMIT * 100}% or less so there is room for surprises.
         </p>
       )}
-      {items.length === 0 && <p className="muted">No items.</p>}
-      <ul className="plain">
-        {items.map((item) => (
-          <li key={item.id} className={item.category === 'done' ? 'done' : ''}>
-            <MoscowChip moscow={item.moscow} />
-            <button className="link title" onClick={() => ctx.open(item.id)}>
-              <span className="muted">{ctx.itemKey(item)}</span> {item.title}
-            </button>
-            {(ctx.issues.get(item.id) ?? []).some((i) => i.kind === 'dep_release') && (
-              <span className="chip warn" title={ctx.issues.get(item.id)!.filter((i) => i.kind === 'dep_release').map((i) => i.detail).join('\n')}>
-                ⚠
+      {finished && (
+        <button className="link fold-tasks" aria-expanded={unfolded} aria-label={`Items of ${props.title}: ${items.length}`} onClick={() => setUnfolded(!unfolded)}>
+          <Chevron /> {items.length} {items.length === 1 ? 'item' : 'items'}
+        </button>
+      )}
+      {(!finished || unfolded) && (
+        <>
+        {items.length === 0 && <p className="muted">No items.</p>}
+        <ul className="plain">
+          {items.map((item) => (
+            <li key={item.id} id={`plan-${item.id}`} className={item.category === 'done' ? 'done' : ''}>
+              <MoscowChip moscow={item.moscow} />
+              <button className="link title" onClick={() => ctx.open(item.id)}>
+                <span className="muted">{ctx.itemKey(item)}</span> {item.title}
+              </button>
+              {(ctx.issues.get(item.id) ?? []).some((i) => i.kind === 'dep_release') && (
+                <span className="chip warn" title={ctx.issues.get(item.id)!.filter((i) => i.kind === 'dep_release').map((i) => i.detail).join('\n')}>
+                  ⚠
+                </span>
+              )}
+              <span className="num" title={item.effort == null ? 'No size yet' : `${item.effort} points`}>
+                {sizeOf(item.effort)?.name ?? '–'}
               </span>
-            )}
-            <span className="num" title={item.effort == null ? 'No size yet' : `${item.effort} points`}>
-              {sizeOf(item.effort)?.name ?? '–'}
-            </span>
-            {ctx.canEdit && (
-              <select
-                value={item.releaseId ?? ''}
-                aria-label={`Release for ${item.title}`}
-                onChange={(e) => ctx.run(() => api('PATCH', `/items/${item.id}`, { releaseId: toNumber(e.target.value) }))}
-              >
-                <option value="">Unscheduled</option>
-                {ctx.board.releases.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </li>
-        ))}
-      </ul>
+              {ctx.canEdit && (
+                <Menu
+                  name={`Move ${item.title} to`}
+                  value={ctx.board.releases.find((r) => r.id === item.releaseId)?.name ?? 'Unscheduled'}
+                  className="ghost"
+                  options={[{ id: null, name: 'Unscheduled' }, ...ctx.board.releases].map((r) => ({
+                    id: r.id ?? undefined,
+                    label: r.name,
+                    checked: r.id === item.releaseId,
+                    onPick: () => move(item, r.id),
+                  }))}
+                >
+                  Move to
+                </Menu>
+              )}
+            </li>
+          ))}
+        </ul>
+        </>
+      )}
     </section>
   );
 }

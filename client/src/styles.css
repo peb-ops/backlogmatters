@@ -604,8 +604,32 @@ main:has(> .project-page) {
   margin: 0;
 }
 
+/* What is not planned yet stays on the left; sprints and releases get the rest. */
 .grid.plan {
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.releases {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.plan .title {
+  overflow-wrap: anywhere;
+}
+
+.plan .menu-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 900px) {
+  .grid.plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 a.card.project {
@@ -1535,7 +1559,7 @@ td.actions button {
 /* ---- board ---- */
 
 /* Its own scroll area, so the sticky heads and stories stick inside it. The page gives it the full width. */
-.page:has(.kanban) {
+.page:has(.kanban, .plan) {
   max-width: none;
 }
 

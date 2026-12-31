@@ -172,7 +172,10 @@ export async function singleUser({ page, base, step, outDir }) {
     assert((await modal.locator('.tokens .chip').count()) === 3, 'case duplicate was not collapsed');
     await modal.getByRole('button', { name: 'Close' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
-    const chips = await page.locator('ol.rows li', { hasText: 'Wishlist' }).locator('.labels .chip').allInnerTexts();
+    // The last label can still be on its way when the window closes.
+    const shownLabels = page.locator('ol.rows li', { hasText: 'Wishlist' }).locator('.labels .chip');
+    await shownLabels.nth(2).waitFor({ timeout: 3000 });
+    const chips = await shownLabels.allInnerTexts();
     assert(chips.join() === 'customer-x,Frontend,+1', `label chips: ${chips.join()}`);
     await page.locator('ol.rows li .title', { hasText: 'Gift cards' }).click();
     const suggested = await modal.locator('.tokens datalist option').evaluateAll((os) => os.map((o) => o.value));
@@ -483,12 +486,13 @@ export async function singleUser({ page, base, step, outDir }) {
     await modal.getByRole('button', { name: 'Save' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
     for (const title of ['Checkout page', 'Payment provider integration']) {
-      await page.getByLabel(`Release for ${title}`).selectOption({ label: 'Release 1' });
+      await page.getByRole('button', { name: `Move ${title} to` }).click();
+      await page.getByRole('menuitemradio', { name: 'Release 1' }).click();
       await page.waitForTimeout(400);
     }
     const column = page.locator('section.column').filter({ has: page.locator('h2', { hasText: /^Release 1$/ }) });
     const text = (await column.innerText()).replace(/\s+/g, ' ');
-    assert(text.includes('11 pt of 10 capacity') && text.includes('over by 1'), `capacity: ${text}`);
+    assert(text.includes('11 pt of 10 capacity') && text.includes('Over capacity by 1 pt'), `capacity: ${text}`);
     assert(text.includes('Must-haves take 110% of capacity'), `must warning: ${text}`);
   });
 
@@ -521,8 +525,7 @@ export async function singleUser({ page, base, step, outDir }) {
     await modal.waitFor({ state: 'detached', timeout: 3000 });
     await page.getByText('No active sprint.').waitFor({ timeout: 3000 });
     await tab('Plan');
-    await page.getByLabel('Release for Checkout page').waitFor();
-    assert((await page.getByLabel('Release for Checkout page').locator('option:checked').innerText()) !== 'Release 1', 'open item kept the release');
+    await page.getByRole('button', { name: 'Move Checkout page to: Unscheduled' }).waitFor({ timeout: 3000 });
     // The completed sprint keeps a burndown once it has an end date.
     const done = page.locator('section.column').filter({ has: page.locator('h2', { hasText: /^Release 1$/ }) });
     await done.getByRole('button', { name: 'Edit' }).click();
