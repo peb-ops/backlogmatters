@@ -637,7 +637,7 @@ export async function singleUser({ page, base, step, outDir }) {
       await page.getByRole('button', { name: 'Archive' }).click();
       await page.locator('.heading .chip', { hasText: 'Archived' }).waitFor({ timeout: 3000 });
       await page.goto(base + '/#/');
-      await page.getByText(/Show archived/).click();
+      await page.getByLabel(/Show archived/).click();
       await page.locator('a.card').first().click();
       await tab('Settings');
       await page.getByRole('button', { name: 'Delete project' }).click();

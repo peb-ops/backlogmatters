@@ -138,6 +138,7 @@ button.danger {
 }
 
 button.ghost,
+a.button.ghost,
 button.link {
   border-color: transparent;
   background: none;
@@ -651,6 +652,11 @@ a.card.project {
 
 a.card.project:hover {
   border-color: var(--accent);
+}
+
+a.card.project .meta strong {
+  font-size: var(--text-xl);
+  color: var(--text);
 }
 
 a.card.project h2 {

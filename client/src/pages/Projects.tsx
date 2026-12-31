@@ -34,7 +34,7 @@ export function Projects({ user, accounts }: { user: User; accounts: boolean }) 
           </label>
         )}
         {!accounts && (
-          <a className="button" href="/api/backup" title="A copy of every project in one file. Keep it somewhere safe.">
+          <a className="button ghost" href="/api/backup" title="A copy of every project in one file. Keep it somewhere safe.">
             Download backup
           </a>
         )}
@@ -47,7 +47,11 @@ export function Projects({ user, accounts }: { user: User; accounts: boolean }) 
       <ErrorNote message={load.error} />
       {projects && visible.length === 0 && (
         <p className="empty">
-          {user.role === 'viewer' ? 'No projects have been shared with you yet.' : 'No projects yet. Create one to start a backlog.'}
+          {archivedCount > 0
+            ? 'All projects are archived. Tick “Show archived” to see them.'
+            : user.role === 'viewer'
+              ? 'No projects have been shared with you yet. Ask the owner of a project to add you.'
+              : 'No projects yet. Create one with “New project” to start a backlog.'}
         </p>
       )}
       <div className="grid">
@@ -58,7 +62,7 @@ export function Projects({ user, accounts }: { user: User; accounts: boolean }) 
             <h2>{p.name}</h2>
             <p className="muted">{p.description || 'No description'}</p>
             <p className="meta">
-              {p.openCount} open of {p.itemCount} items
+              <strong>{p.openCount}</strong> open of {p.itemCount} items
               {accounts && ` · ${p.ownerId === user.id ? 'You own this' : `Owner: ${p.ownerName}`}`}
             </p>
           </a>

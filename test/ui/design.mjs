@@ -816,4 +816,30 @@ export async function design({ page, base, step, outDir }) {
       await context.close();
     }
   });
+
+  await step('Projects and Search are clear, also when empty', async () => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await visit(['projects', '#/', '.card.project']);
+    const size = (locator) => locator.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    const card = page.locator('.card.project').first();
+    assert((await size(card.locator('.meta strong'))) > (await size(card.locator('h2'))), 'the number of open items does not stand out');
+    const backup = page.getByRole('link', { name: 'Download backup' });
+    assert.equal(await backup.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+    await page.screenshot({ path: path.join(outDir, 'projects-clear.png') });
+
+    const all = await (await fetch(`${base}/api/projects`)).json();
+    for (const [list, text] of [[[], /Create one with .New project./], [[{ ...all[0], archived: true }], /Tick .Show archived./]]) {
+      await page.route('**/api/projects', (route) => route.fulfill({ json: list }));
+      await page.reload();
+      await page.locator('.empty', { hasText: text }).waitFor({ timeout: 3000 });
+      await page.unroute('**/api/projects');
+    }
+    await page.getByText('Show archived (1)').click();
+    await card.waitFor({ timeout: 3000 });
+
+    await visit(['search', '#/search', '.empty']);
+    await page.locator('.empty', { hasText: 'search box at the top' }).waitFor({ timeout: 3000 });
+    await visit(['nothing', '#/search?q=nothinghasthisname', '[role="status"]']);
+    await page.getByText('Try fewer words or another filter.').waitFor({ timeout: 3000 });
+  });
 }

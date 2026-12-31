@@ -47,7 +47,7 @@ export function Search({ query }: { query: string }) {
         })}
       </div>
       <ErrorNote message={load.error} />
-      {searching ? <Results key={query} query={query} /> : <p className="empty">Search all your projects by word or item key, or pick a filter.</p>}
+      {searching ? <Results key={query} query={query} /> : <p className="empty">Type a word or an item key in the search box at the top, or pick a filter. It looks in all your projects.</p>}
     </>
   );
 }
@@ -69,7 +69,7 @@ function Results({ query }: { query: string }) {
   return (
     <>
       <p className="muted" role="status">
-        {total == null ? (load.busy ? 'Searching…' : '') : total === 0 ? 'No items match.' : `${total} ${total === 1 ? 'item' : 'items'}`}
+        {total == null ? (load.busy ? 'Searching…' : '') : total === 0 ? 'No items match. Try fewer words or another filter.' : `${total} ${total === 1 ? 'item' : 'items'}`}
       </p>
       <ErrorNote message={load.error} />
       <ol className="rows results">
