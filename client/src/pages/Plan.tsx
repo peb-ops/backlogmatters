@@ -1,3 +1,16 @@
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type KeyboardCoordinateGetter,
+} from '@dnd-kit/core';
+import { CSS } from '@dnd-kit/utilities';
 import { useState, type FormEvent } from 'react';
 import type { Item, Release, ReleaseStatus } from '../../../shared/types';
 import { api } from '../api';
@@ -8,10 +21,43 @@ import { BurndownDialog } from '../Burndown';
 
 const STATUS: Record<ReleaseStatus, string> = { planned: 'Planned', active: 'Active', done: 'Done' };
 
+/** Drop id of a sprint or release, or of Unscheduled. */
+const placeId = (releaseId: number | null) => `place-${releaseId}`;
+
+/** Where the pointer is, or without one the top left of the dragged row. */
+const collisions: CollisionDetection = (args) =>
+  pointerWithin({ ...args, pointerCoordinates: args.pointerCoordinates ?? { x: args.collisionRect.left + 1, y: args.collisionRect.top + 1 } });
+
+/** Arrow keys go to the next or previous place, however these are laid out. */
+const nextPlace: KeyboardCoordinateGetter = (event, { context: { over, droppableContainers, droppableRects } }) => {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.code];
+  if (!step) return;
+  event.preventDefault();
+  const places = droppableContainers.getEnabled();
+  const place = places[places.findIndex((p) => p.id === over?.id) + step];
+  const rect = place && droppableRects.get(place.id);
+  return rect && { x: rect.left + 8, y: rect.top + 8 };
+};
+
 export function Plan({ ctx }: { ctx: ProjectCtx }) {
   const { board, canEdit } = ctx;
   const [editing, setEditing] = useState<Release | 'new' | null>(null);
-  const unscheduled = board.items.filter((i) => i.releaseId == null && i.category !== 'done');
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: nextPlace }));
+  // Shown in its new place until the server has answered.
+  const [pending, setPending] = useState<Item | null>(null);
+  const items = pending ? board.items.map((i) => (i.id === pending.id ? pending : i)) : board.items;
+  const unscheduled = items.filter((i) => i.releaseId == null && i.category !== 'done');
+  const placeName = (id: unknown) => board.releases.find((r) => placeId(r.id) === id)?.name ?? 'Unscheduled';
+  const title = (id: unknown) => board.items.find((i) => i.id === id)?.title;
+
+  /** `from` is what the keyboard was on in the row, which is made anew in the other list. */
+  async function move(item: Item, releaseId: number | null, from: '.handle' | '.menu > button') {
+    if (releaseId === item.releaseId) return;
+    setPending({ ...item, releaseId });
+    await ctx.run(() => api('PATCH', `/items/${item.id}`, { releaseId }));
+    setPending(null);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#plan-${item.id} ${from}`)?.focus());
+  }
 
   return (
     <>
@@ -23,21 +69,37 @@ export function Plan({ ctx }: { ctx: ProjectCtx }) {
           </button>
         )}
       </div>
-      <div className="grid plan">
-        <Column ctx={ctx} title="Unscheduled" items={unscheduled} />
-        <div className="releases">
-          {board.releases.map((r) => (
-            <Column key={r.id} ctx={ctx} title={r.name} release={r} items={board.items.filter((i) => i.releaseId === r.id)} onEdit={canEdit ? () => setEditing(r) : undefined} />
-          ))}
-          {board.releases.length === 0 && <p className="empty">No sprints or releases yet.</p>}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisions}
+        accessibility={{
+          announcements: {
+            onDragStart: ({ active }) => `Picked up ${title(active.id)}.`,
+            onDragOver: ({ over }) => (over ? `Over ${placeName(over.id)}.` : 'Not over a sprint or release.'),
+            onDragEnd: ({ active, over }) => (over ? `Dropped ${title(active.id)} in ${placeName(over.id)}.` : `${title(active.id)} stays where it was.`),
+            onDragCancel: ({ active }) => `${title(active.id)} stays where it was.`,
+          },
+        }}
+        onDragEnd={({ active, over }) => over && move(board.items.find((i) => i.id === active.id)!, over.data.current!.releaseId, '.handle')}
+      >
+        <div className="grid plan">
+          <Column ctx={ctx} title="Unscheduled" items={unscheduled} move={move} />
+          <div className="releases">
+            {board.releases.map((r) => (
+              <Column key={r.id} ctx={ctx} title={r.name} release={r} items={items.filter((i) => i.releaseId === r.id)} move={move} onEdit={canEdit ? () => setEditing(r) : undefined} />
+            ))}
+            {board.releases.length === 0 && <p className="empty">No sprints or releases yet.</p>}
+          </div>
         </div>
-      </div>
+      </DndContext>
       {editing && <ReleaseForm ctx={ctx} release={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?: Release; onEdit?: () => void }) {
+type Move = (item: Item, releaseId: number | null, from: '.handle' | '.menu > button') => void;
+
+function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?: Release; move: Move; onEdit?: () => void }) {
   const { ctx, release, items } = props;
   const [chart, setChart] = useState(false);
   const finished = release?.status === 'done';
@@ -49,14 +111,12 @@ function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?
   const categorised = split.reduce((sum, s) => sum + s.pts, 0);
   const mustShare = release?.capacity ? (split.find((s) => s.moscow === 'must')?.pts ?? 0) / release.capacity : 0;
 
-  async function move(item: Item, releaseId: number | null) {
-    if (releaseId === item.releaseId || !(await ctx.run(() => api('PATCH', `/items/${item.id}`, { releaseId })))) return;
-    // The row is now in another list; the keyboard goes on from there.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#plan-${item.id} .menu > button`)?.focus());
-  }
+  const releaseId = release?.id ?? null;
+  const { setNodeRef, isOver, active } = useDroppable({ id: placeId(releaseId), data: { releaseId }, disabled: !ctx.canEdit });
+  const drop = isOver && !items.some((i) => i.id === active?.id);
 
   return (
-    <section className="card column">
+    <section ref={setNodeRef} className={drop ? 'card column drop' : 'card column'}>
       <header>
         <h2>{props.title}</h2>
         {release && <span className="chip">{STATUS[release.status]}</span>}
@@ -103,43 +163,55 @@ function Column(props: { ctx: ProjectCtx; title: string; items: Item[]; release?
       )}
       {(!finished || unfolded) && (
         <>
-        {items.length === 0 && <p className="muted">No items.</p>}
-        <ul className="plain">
-          {items.map((item) => (
-            <li key={item.id} id={`plan-${item.id}`} className={item.category === 'done' ? 'done' : ''}>
-              <MoscowChip moscow={item.moscow} />
-              <button className="link title" onClick={() => ctx.open(item.id)}>
-                <span className="muted">{ctx.itemKey(item)}</span> {item.title}
-              </button>
-              {(ctx.issues.get(item.id) ?? []).some((i) => i.kind === 'dep_release') && (
-                <span className="chip warn" title={ctx.issues.get(item.id)!.filter((i) => i.kind === 'dep_release').map((i) => i.detail).join('\n')}>
-                  ⚠
-                </span>
-              )}
-              <span className="num" title={item.effort == null ? 'No size yet' : `${item.effort} points`}>
-                {sizeOf(item.effort)?.name ?? '–'}
-              </span>
-              {ctx.canEdit && (
-                <Menu
-                  name={`Move ${item.title} to`}
-                  value={ctx.board.releases.find((r) => r.id === item.releaseId)?.name ?? 'Unscheduled'}
-                  className="ghost"
-                  options={[{ id: null, name: 'Unscheduled' }, ...ctx.board.releases].map((r) => ({
-                    id: r.id ?? undefined,
-                    label: r.name,
-                    checked: r.id === item.releaseId,
-                    onPick: () => move(item, r.id),
-                  }))}
-                >
-                  Move to
-                </Menu>
-              )}
-            </li>
-          ))}
-        </ul>
+          {items.length === 0 && <p className="muted">No items.</p>}
+          <ul className="plain">
+            {items.map((item) => (
+              <Row key={item.id} ctx={ctx} item={item} move={props.move} />
+            ))}
+          </ul>
         </>
       )}
     </section>
+  );
+}
+
+function Row({ ctx, item, move }: { ctx: ProjectCtx; item: Item; move: Move }) {
+  const { setNodeRef, attributes, listeners, transform, isDragging } = useDraggable({ id: item.id, disabled: !ctx.canEdit });
+  return (
+    <li ref={setNodeRef} id={`plan-${item.id}`} style={{ transform: CSS.Translate.toString(transform) }} className={`${item.category === 'done' ? 'done' : ''} ${isDragging ? 'dragging' : ''}`}>
+      {ctx.canEdit && (
+        <button className="handle" aria-label={`Drag ${item.title}`} {...attributes} {...listeners}>
+          ⠿
+        </button>
+      )}
+      <MoscowChip moscow={item.moscow} />
+      <button className="link title" onClick={() => ctx.open(item.id)}>
+        <span className="muted">{ctx.itemKey(item)}</span> {item.title}
+      </button>
+      {(ctx.issues.get(item.id) ?? []).some((i) => i.kind === 'dep_release') && (
+        <span className="chip warn" title={ctx.issues.get(item.id)!.filter((i) => i.kind === 'dep_release').map((i) => i.detail).join('\n')}>
+          ⚠
+        </span>
+      )}
+      <span className="num" title={item.effort == null ? 'No size yet' : `${item.effort} points`}>
+        {sizeOf(item.effort)?.name ?? '–'}
+      </span>
+      {ctx.canEdit && (
+        <Menu
+          name={`Move ${item.title} to`}
+          value={ctx.board.releases.find((r) => r.id === item.releaseId)?.name ?? 'Unscheduled'}
+          className="ghost"
+          options={[{ id: null, name: 'Unscheduled' }, ...ctx.board.releases].map((r) => ({
+            id: r.id ?? undefined,
+            label: r.name,
+            checked: r.id === item.releaseId,
+            onPick: () => move(item, r.id, '.menu > button'),
+          }))}
+        >
+          Move to
+        </Menu>
+      )}
+    </li>
   );
 }
 

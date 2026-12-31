@@ -194,6 +194,14 @@ export async function accounts({ page, base, step }) {
     for (const name of ['New board', 'Add a story']) assert(!(await page.getByRole('button', { name }).count()), `viewer sees ${name}`);
   });
 
+  await step('a viewer cannot drag or move items on the Plan page', async () => {
+    await page.locator('.sidebar a', { hasText: 'Plan' }).click();
+    await page.locator('.plan li .title').first().waitFor({ timeout: 3000 });
+    assert(!(await page.locator('.plan .handle').count()), 'viewer sees handles');
+    assert(!(await page.getByRole('button', { name: /^Move / }).count()), 'viewer sees Move to');
+    await page.locator('.sidebar a', { hasText: 'Board' }).click();
+  });
+
   await step(
     'the server refuses a viewer’s edits and backup',
     async () => {

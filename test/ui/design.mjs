@@ -754,4 +754,66 @@ export async function design({ page, base, step, outDir }) {
     const { items } = await (await fetch(`${base}/api/projects/${p.id}/board`)).json();
     assert.equal(items.find((i) => i.id === item.id).releaseId, null);
   });
+
+  await step('items are dragged between sprints on the Plan page', async () => {
+    const p = await api('POST', '/projects', { name: 'Dragging', key: 'DRA' });
+    await api('POST', `/projects/${p.id}/releases`, { name: 'One' });
+    const two = await api('POST', `/projects/${p.id}/releases`, { name: 'Two' });
+    const item = await api('POST', `/projects/${p.id}/items`, { title: 'Moving item', type: 'task' });
+    const target = ['dragging', `#/p/${p.id}/plan`, '.plan li'];
+    const column = (name, on = page) => on.locator('section.column', { has: on.locator('h2', { hasText: name }) });
+    const landed = async (name, on = page) => {
+      await column(name, on).locator('li', { hasText: 'Moving item' }).waitFor({ timeout: 3000 });
+      await on.waitForLoadState('networkidle');
+    };
+    const saved = async () => (await (await fetch(`${base}/api/projects/${p.id}/board`)).json()).items.find((i) => i.id === item.id).releaseId;
+    const handle = page.getByRole('button', { name: 'Drag Moving item' });
+
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await visit(target);
+    await drag(page, handle, column('Two'));
+    await landed('Two');
+    assert.equal(await saved(), two.id);
+
+    await handle.focus();
+    for (const key of ['Space', 'ArrowUp', 'ArrowUp', 'Space']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(300);
+    }
+    await landed('Unscheduled');
+    assert.equal(await saved(), null);
+    await page.waitForFunction(() => document.activeElement?.matches('.handle'), null, { timeout: 3000 });
+
+    // Its own window, as the failed save is meant to fail.
+    const context = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+      const phone = await context.newPage();
+      await visit(target, phone);
+      const cdp = await context.newCDPSession(phone);
+      const swipe = async (name) => {
+        const middle = async (locator) => {
+          const { x, y, width, height } = await locator.boundingBox();
+          return { x: x + width / 2, y: y + height / 2 };
+        };
+        const from = await middle(phone.getByRole('button', { name: 'Drag Moving item' }));
+        const to = await middle(column(name, phone));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+        for (let i = 1; i <= 10; i++) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 }] });
+          await phone.waitForTimeout(20);
+        }
+        if (name === 'One') await phone.screenshot({ path: path.join(outDir, 'plan-drag-touch.png') });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      };
+      await swipe('One');
+      await landed('One', phone);
+      assert.notEqual(await saved(), null);
+      await phone.route('**/api/items/*', (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 400, json: { error: 'Not today' } }) : route.continue()));
+      await swipe('Two');
+      await phone.locator('.toast', { hasText: 'Not today' }).waitFor({ timeout: 3000 });
+      await landed('One', phone);
+    } finally {
+      await context.close();
+    }
+  });
 }
