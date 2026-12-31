@@ -654,4 +654,45 @@ export async function design({ page, base, step, outDir }) {
     }
     await page.screenshot({ path: path.join(outDir, 'facts.png') });
   });
+
+  await step('the item window fills a phone, with its messages in view', async () => {
+    const big = await make('Phone window', { type: 'story', description: 'Line\n'.repeat(30) });
+    // Its own window, as the failed save below is meant to fail.
+    const context = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+      const phone = await context.newPage();
+      await visit(['window', `#/p/${id}/backlog/${big.id}`, '.modal'], phone);
+      const modal = phone.locator('.modal');
+      await phone.screenshot({ path: path.join(outDir, 'window-touch.png') });
+      const box = await modal.boundingBox();
+      assert(box.x === 0 && box.y === 0 && box.width === 390 && box.height >= 844, `the window is at ${JSON.stringify(box)}`);
+
+      const parts = { Title: modal.getByLabel('Title'), Status: modal.getByLabel('Status'), Description: modal.getByLabel('Description'), Tasks: modal.getByLabel('Add a task'), Files: modal.getByRole('button', { name: 'Add files' }), Comment: modal.getByLabel('Comment', { exact: true }), Priority: modal.getByRole('button', { name: /^Priority/ }), Epic: modal.getByLabel('Epic') };
+      const tops = [];
+      for (const part of Object.values(parts)) tops.push((await part.boundingBox()).y);
+      assert.deepEqual(tops, [...tops].sort((a, b) => a - b), `not in the order ${Object.keys(parts).join(', ')}`);
+
+      const inView = async (locator, what) => {
+        await locator.waitFor({ timeout: 3000 });
+        const { y, height } = await locator.boundingBox();
+        // The keyboard of a phone takes about the lower half.
+        assert(y >= 0 && y + height <= 422, `${what} is at ${y} px`);
+      };
+      await parts.Epic.scrollIntoViewIfNeeded();
+      await inView(modal.getByRole('button', { name: 'Close' }), 'the close button');
+      await phone.screenshot({ path: path.join(outDir, 'window-end-touch.png') });
+      const wide = await phone.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector('.overlay').scrollWidth));
+      assert(wide <= 390, `content is ${wide} px wide`);
+
+      await parts.Epic.selectOption({ label: 'Checkout' });
+      await inView(phone.locator('.saved', { hasText: 'Saved' }), 'the Saved message');
+      await phone.route('**/api/items/*', (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 400, json: { error: 'Not today' } }) : route.continue()));
+      await parts.Description.fill('Changed');
+      await parts.Title.focus();
+      await inView(phone.locator('.toast', { hasText: 'Not today' }), 'the error');
+      await phone.screenshot({ path: path.join(outDir, 'window-error-touch.png') });
+    } finally {
+      await context.close();
+    }
+  });
 }

@@ -1428,22 +1428,49 @@ td.actions button {
 }
 
 @media (max-width: 700px) {
+  .overlay:has(.ticket) {
+    padding: 0;
+  }
   .modal.ticket {
     grid-template: auto / minmax(0, 1fr);
+    align-content: start;
+    min-height: 100dvh;
+    border-radius: 0;
     background: var(--surface);
   }
+  .ticket > header {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    padding: var(--space-1) var(--space-3) var(--space-1) 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  /* The first facts stay under the title; the others come after the text and the comments. */
   .facts {
-    grid-area: auto;
+    display: contents;
+  }
+  .fact-group {
     position: relative;
-    margin: var(--space-2) 0;
+    padding: var(--space-2) var(--space-3);
     background: var(--bg);
+  }
+  .fact-group + .fact-group {
+    order: 3;
+    margin: 0;
+  }
+  .work {
+    order: 1;
+    padding-top: var(--space-3);
   }
   .talk,
   .say {
+    order: 2;
     grid-area: auto;
   }
   .say {
     flex-wrap: wrap;
+    border-radius: 0;
   }
   .ticket .say textarea {
     flex-basis: 100%;
@@ -1476,6 +1503,15 @@ td.actions button {
 
 .saved:empty {
   padding: 0;
+}
+
+/* Under the header, because the keyboard of a phone covers the bottom. */
+@media (max-width: 700px) {
+  .saved,
+  .toast {
+    top: 60px;
+    bottom: auto;
+  }
 }
 
 .toast button {
