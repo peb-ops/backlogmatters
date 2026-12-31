@@ -107,3 +107,4 @@ Ticket-FillsPhone,BM-76,npm run build,"At 390 px the item window fills the scree
 Plan-MovesFromMenu,BM-77,npm run build,"Unscheduled is on the left, titles of 60 characters take at most two lines at 1366 px, and finished sprints are folded. The Move to menu works by mouse, keyboard and touch, and a full sprint says by how much it is over capacity"
 Plan-DragsBetweenSprints,BM-78,npm run build,"An item is dragged to an empty sprint by mouse and touch, and back to Unscheduled by keyboard. When saving fails, the item goes back and the error is shown"
 Pages-ProjectsAndSearch,BM-79,npm run build,"The number of open items stands out on a project card and Download backup is plainer than New project. Without projects or results, the pages say what to do next"
+Pages-EpicsMapHealth,BM-80,npm run build,"Empty Epics, Priority map and Health pages say what to do next. A row on Health has a text only when it adds something to the heading, such as which item is similar"

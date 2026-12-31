@@ -34,6 +34,8 @@ export function PriorityMap({ ctx }: { ctx: ProjectCtx }) {
     ctx.run(() => api('PATCH', `/items/${item.id}`, { moscow, effort: Number(points) }));
   }
 
+  if (open.length === 0) return <p className="empty">There are no open items to place. Add items on the Backlog page first.</p>;
+
   return (
     <DndContext sensors={sensors} onDragEnd={onDragEnd} onDragCancel={() => (lastDragEnd = Date.now())}>
       <p className="muted">

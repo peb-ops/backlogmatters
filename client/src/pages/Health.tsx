@@ -15,13 +15,16 @@ const HELP: Record<IssueKind, string> = {
   dep_release: 'Items scheduled in a release before the item that blocks them.',
 };
 
+/** Their detail only says the heading again. */
+const REPEATS: IssueKind[] = ['no_moscow', 'must_unscheduled', 'unestimated', 'missing_ac', 'no_epic'];
+
 export function Health({ ctx }: { ctx: ProjectCtx }) {
   const { board } = ctx;
   const kinds = (Object.keys(ISSUE_LABEL) as IssueKind[]).filter((k) => board.issues.some((i) => i.kind === k));
   const open = board.items.filter((i) => i.category !== 'done').length;
 
   if (kinds.length === 0)
-    return <p className="empty">{open ? `All ${open} open items are in good shape.` : 'There are no open items to check.'}</p>;
+    return <p className="empty">{open ? `All ${open} open items are in good shape. Start with the first one on the Backlog page.` : 'There are no open items to check. Add items on the Backlog page first.'}</p>;
 
   return (
     <>
@@ -45,7 +48,7 @@ export function Health({ ctx }: { ctx: ProjectCtx }) {
                     <button className="link title" onClick={() => ctx.open(item.id)}>
                       <span className="muted">{ctx.itemKey(item)}</span> {item.title}
                     </button>
-                    <span className="muted">{issue.detail}</span>
+                    {!REPEATS.includes(kind) && <span className="muted">{issue.detail}</span>}
                   </li>
                 );
               })}

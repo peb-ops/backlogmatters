@@ -842,4 +842,25 @@ export async function design({ page, base, step, outDir }) {
     await visit(['nothing', '#/search?q=nothinghasthisname', '[role="status"]']);
     await page.getByText('Try fewer words or another filter.').waitFor({ timeout: 3000 });
   });
+
+  await step('Epics, Priority map and Health say what to do next, without repeating', async () => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const p = await api('POST', '/projects', { name: 'Clear pages', key: 'CLE' });
+    const empty = async (name, text) => {
+      await visit([name, `#/p/${p.id}/${name}`, '.empty']);
+      await page.locator('.empty', { hasText: text }).waitFor({ timeout: 3000 });
+    };
+    await empty('epics', 'Create one with “New epic”');
+    await empty('map', 'Add items on the Backlog page');
+    await empty('health', 'Add items on the Backlog page');
+
+    const add = (more) => api('POST', `/projects/${p.id}/items`, { title: 'Pay the invoice', type: 'task', ...more });
+    await add({ moscow: 'should', effort: 2 });
+    await empty('health', 'All 1 open items are in good shape. Start with');
+    const story = await add({ type: 'story' });
+    await visit(['health', `#/p/${p.id}/health`, 'section.card']);
+    const row = (heading) => page.locator('section.card', { has: page.locator('h2', { hasText: heading }) }).locator('li').first();
+    for (const heading of ['No priority', 'No size', 'No acceptance criteria', 'Not in an epic']) assert.equal(await row(heading).locator(':scope > .muted').count(), 0, `${heading} is repeated`);
+    assert.equal(await row('Possible duplicate').locator(':scope > .muted').innerText(), `Title is similar to #${story.number}`);
+  });
 }

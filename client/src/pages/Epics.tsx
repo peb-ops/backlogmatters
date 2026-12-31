@@ -20,7 +20,7 @@ export function Epics({ ctx }: { ctx: ProjectCtx }) {
           </button>
         )}
       </div>
-      {board.epics.length === 0 && <p className="empty">No epics yet.</p>}
+      {board.epics.length === 0 && <p className="empty">No epics yet.{canEdit && ' Create one with “New epic”, then choose it in the window of a story.'}</p>}
       <div className="grid">
         {board.epics.map((epic) => {
           const items = board.items.filter((i) => i.epicId === epic.id);
