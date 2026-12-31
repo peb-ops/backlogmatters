@@ -99,3 +99,4 @@ Sidebar-OpensLastPage,BM-68,npm run build,"A project opens on its own last page;
 Backlog-ColumnsLineUp,BM-69,npm run build,"Order, title, priority, size, score and status have a heading and line up in all rows. At 390 px a long title is shown in full in a compact block"
 Backlog-FoldsTasks,BM-70,npm run build,"Tasks are folded under their story, which shows how many are done. Folds are remembered. A search or filter that finds a task shows it under its opened story"
 Backlog-RanksStoryWithTasks,BM-71,npm run build,"Dragging a story, by mouse or keyboard, or moving it to the top takes its tasks along. Tasks are reordered within their story, hidden items keep their place, and opening the page changes nothing"
+Backlog-CompactToolbar,BM-72,npm run build,"Search, filters, order and Show done are on one line, and the list starts higher than before, also at 390 px. Clear filters shows only when a filter is on and clears them all. The explanation opens from a help button"

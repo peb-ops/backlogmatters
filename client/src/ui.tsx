@@ -241,10 +241,9 @@ export function ErrorNote({ message }: { message: string }) {
   ) : null;
 }
 
-export function ScoringHelp() {
+export function ScoringText() {
   return (
-    <details className="help">
-      <summary>How priority, urgency, size and the suggested order work</summary>
+    <>
       <dl>
         <dt>Priority (MoSCoW)</dt>
         {MOSCOW.map((m) => (
@@ -254,7 +253,7 @@ export function ScoringHelp() {
         ))}
         <dd>
           If everything is a Must, nothing is. Keep must-haves to about {MUST_SHARE_LIMIT * 100}% of a release’s capacity so there is room
-          for surprises; the Plan tab warns when a release goes over.
+          for surprises; the Plan page warns when a release goes over.
         </dd>
         <dt>Urgency</dt>
         <dd>
@@ -264,7 +263,7 @@ export function ScoringHelp() {
         <dt>Size</dt>
         <dd>
           How big the work is compared with other items, as a T-shirt size: {SIZES.map((s) => `${s.name} = ${s.points}`).join(', ')} points.
-          Sizes are a comparison, not a promise of hours. The Plan tab adds the points up against each release’s capacity.
+          Sizes are a comparison, not a promise of hours. The Plan page adds the points up against each release’s capacity.
         </dd>
         <dt>Suggested order</dt>
         <dd>
@@ -272,7 +271,16 @@ export function ScoringHelp() {
           plus urgency) divided by the size, so a higher score means more benefit for less work.
         </dd>
       </dl>
-      <p>The suggested order is only advice. The order you drag items into on the Backlog tab is the real priority.</p>
+      <p>The suggested order is only advice. The order you drag items into on the Backlog page is the real priority.</p>
+    </>
+  );
+}
+
+export function ScoringHelp() {
+  return (
+    <details className="help">
+      <summary>How priority, urgency, size and the suggested order work</summary>
+      <ScoringText />
     </details>
   );
 }

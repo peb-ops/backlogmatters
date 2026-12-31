@@ -49,7 +49,7 @@ export function NoSprint({ ctx }: { ctx: ProjectCtx }) {
       {ctx.canEdit &&
         (choices.length === 0 ? (
           <p className="muted">
-            Create a release in the <a href={`#/p/${ctx.board.project.id}/plan`}>Plan tab</a> first.
+            Create a release on the <a href={`#/p/${ctx.board.project.id}/plan`}>Plan page</a> first.
           </p>
         ) : (
           <form className="toolbar center-row" onSubmit={start}>

@@ -24,7 +24,7 @@ export function BurndownDialog({ ctx, release, onClose }: { ctx: ProjectCtx; rel
   return (
     <Modal title={`Burndown: ${release.name}`} onClose={onClose}>
       {!dated ? (
-        <p>Set start and end dates on the Plan tab to see a burndown.</p>
+        <p>Set start and end dates on the Plan page to see a burndown.</p>
       ) : error ? (
         <ErrorNote message={error} />
       ) : !points ? (

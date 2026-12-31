@@ -491,4 +491,38 @@ export async function design({ page, base, step, outDir }) {
     assert.equal(await page.getByRole('button', { name: /^Reorder/, disabled: false }).count(), 0, 'dragging is on in the suggested order');
     assert.equal(await page.getByRole('button', { name: 'Move to top' }).count(), 0, 'Move to top is on in the suggested order');
   });
+
+  await step('the Backlog has one compact toolbar', async () => {
+    const top = async (selector) => (await page.locator(selector).first().boundingBox()).y;
+    // Where the list began before the toolbar was made compact.
+    for (const [width, before] of [[1366, 277], [390, 393]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(pages[1]);
+      const list = await top('ol.rows');
+      await page.screenshot({ path: path.join(outDir, `toolbar-${width}.png`) });
+      assert(list < before - 15, `at ${width} px the list starts at ${list} px`);
+      const { width: field } = await page.getByPlaceholder('Search title or key').boundingBox();
+      assert(field >= 140, `at ${width} px the search field is ${field} px wide`);
+    }
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const clear = page.getByRole('button', { name: 'Clear filters' });
+    const search = page.getByPlaceholder('Search title or key');
+    assert.equal(await clear.count(), 0, 'Clear filters shows without a filter');
+    const rows = await page.locator('ol.rows .title').count();
+    await search.fill('receipt');
+    await page.getByLabel('Filter by epic').selectOption('none');
+    await page.getByLabel('Filter by priority').selectOption('must');
+    const middles = await page.locator('.backlog-bar > *').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((b) => Math.round(b.top + b.height / 2)));
+    assert(Math.max(...middles) - Math.min(...middles) <= 2, `the toolbar is not one line: ${middles.join(', ')}`);
+    assert.equal(await page.locator('ol.rows .title').count(), 1);
+    await clear.click();
+    assert.equal(await page.locator('ol.rows .title').count(), rows);
+    assert.deepEqual([await search.inputValue(), await page.getByLabel('Filter by epic').inputValue(), await page.getByLabel('Filter by priority').inputValue()], ['', 'all', 'all']);
+    assert.equal(await clear.count(), 0);
+    await page.getByRole('button', { name: 'How priority and scores work' }).click();
+    await page.getByRole('dialog').getByText('Suggested order', { exact: true }).waitFor({ timeout: 3000 });
+    await page.screenshot({ path: path.join(outDir, 'scores-help.png') });
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  });
 }

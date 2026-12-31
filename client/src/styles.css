@@ -2145,6 +2145,38 @@ button.pressed {
   }
 }
 
+/* ---- Backlog: filters on one line ---- */
+
+.help-button {
+  min-width: var(--control);
+  margin-left: auto;
+}
+
+@media (max-width: 700px) {
+  .backlog-bar input[type='search'] {
+    order: -3;
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+
+  .backlog-bar .check {
+    order: -2;
+  }
+
+  .backlog-bar .help-button {
+    order: -1;
+    margin: 0;
+  }
+
+  .backlog-bar select {
+    flex: 1 1 30%;
+    min-width: 0;
+    padding: 0 var(--space-1);
+    font-size: var(--text-m);
+    text-overflow: ellipsis;
+  }
+}
+
 /* ---- Backlog: columns that line up, with the other facts under the title ---- */
 
 .item-row {

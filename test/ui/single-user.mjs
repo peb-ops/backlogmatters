@@ -102,9 +102,10 @@ export async function singleUser({ page, base, step, outDir }) {
   });
 
   await step('scoring help opens', async () => {
-    await page.locator('details.help summary').first().click();
-    await page.locator('details.help dl').first().waitFor();
-    await page.locator('details.help summary').first().click();
+    await page.getByRole('button', { name: 'How priority and scores work' }).click();
+    await page.locator('.modal dl').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.modal').waitFor({ state: 'hidden' });
   });
 
   await step('drag to reorder is saved', async () => {
@@ -507,7 +508,7 @@ export async function singleUser({ page, base, step, outDir }) {
     const titles = (await page.locator('.card-item .card-title').allInnerTexts()).sort();
     assert(titles.join() === 'Checkout page,Payment provider integration', `sprint cards: ${titles.join()}`);
     await bar.getByRole('button', { name: 'Burndown' }).click();
-    await modal.getByText('Set start and end dates on the Plan tab to see a burndown.').waitFor({ timeout: 3000 });
+    await modal.getByText('Set start and end dates on the Plan page to see a burndown.').waitFor({ timeout: 3000 });
     await page.keyboard.press('Escape');
 
     await bar.getByRole('button', { name: 'Complete sprint' }).click();

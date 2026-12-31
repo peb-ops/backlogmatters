@@ -6,7 +6,7 @@ import { MOSCOW, MOSCOW_LABEL, URGENCY_LABEL, bySuggestion, effectiveUrgency, gr
 import type { Item, ItemType } from '../../../shared/types';
 import { api } from '../api';
 import { TYPE_LABEL, recall, remember, type ProjectCtx } from '../board';
-import { Avatar, Chevron, LabelChips, MoscowChip, ScoringHelp, progressText } from '../ui';
+import { Avatar, Chevron, LabelChips, Modal, MoscowChip, ScoringText, progressText } from '../ui';
 
 export function Backlog({ ctx }: { ctx: ProjectCtx }) {
   const { board, canEdit } = ctx;
@@ -14,6 +14,7 @@ export function Backlog({ ctx }: { ctx: ProjectCtx }) {
   const [epic, setEpic] = useState('all');
   const [moscow, setMoscow] = useState('all');
   const [showDone, setShowDone] = useState(false);
+  const [help, setHelp] = useState(false);
   const [sort, setSort] = useState<'rank' | 'score'>('rank');
   // Order shown while a drag is being saved, so the row does not jump back.
   const [pending, setPending] = useState<Item[] | null>(null);
@@ -93,7 +94,7 @@ export function Backlog({ ctx }: { ctx: ProjectCtx }) {
 
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar backlog-bar">
         <input type="search" placeholder="Search title or key" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select value={epic} onChange={(e) => setEpic(e.target.value)} aria-label="Filter by epic">
           <option value="all">All epics</option>
@@ -121,10 +122,29 @@ export function Backlog({ ctx }: { ctx: ProjectCtx }) {
           <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
           Show done
         </label>
+        {filtering && (
+          <button
+            className="ghost"
+            onClick={() => {
+              setSearch('');
+              setEpic('all');
+              setMoscow('all');
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+        <button className="help-button" aria-label="How priority and scores work" title="How priority and scores work" onClick={() => setHelp(true)}>
+          ?
+        </button>
       </div>
-      {canEdit && <QuickAdd ctx={ctx} />}
+      {help && (
+        <Modal title="How priority, urgency, size and the suggested order work" className="help" onClose={() => setHelp(false)}>
+          <ScoringText />
+        </Modal>
+      )}
       {sort === 'score' && <p className="muted">Must-haves first, then the most benefit for the least work. Switch to “Your ranking” to drag items.</p>}
-      <ScoringHelp />
+      {canEdit && <QuickAdd ctx={ctx} />}
       {visible.length === 0 && <p className="empty">{board.items.length ? 'No items match these filters.' : 'This backlog is empty. Add the first item above.'}</p>}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={({ active }) => setLevel(active.data.current!.parent)} onDragCancel={() => setLevel(undefined)} onDragEnd={onDragEnd}>
         <SortableContext items={groups.map((g) => g.item.id)} strategy={verticalListSortingStrategy}>

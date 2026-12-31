@@ -26,7 +26,7 @@ The **Board** tab runs the work the backlog plans.
   card changes its status; the card order is the backlog rank.
 - **Stories column:** always first, showing how many tasks of each story are done. The other columns hold tasks and bugs.
 - **Sprints:** a Scrum board shows the active sprint (a release you start), with Start sprint, Complete sprint (unfinished items
-  move to the next planned release or the backlog) and a burndown chart. Completed sprints keep their burndown on the Plan tab.
+  move to the next planned release or the backlog) and a burndown chart. Completed sprints keep their burndown on the Plan page.
 - **Kanban:** Clear done hides finished cards from that board; they stay in the backlog.
 - **Filters and rows:** a saved filter per board (type, epic, assignee, label, MoSCoW), quick filters (search, only mine,
   only bugs), and rows that arrange themselves:
