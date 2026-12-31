@@ -883,4 +883,35 @@ export async function design({ page, base, step, outDir }) {
     await page.keyboard.press('Tab');
     assert(await page.evaluate(() => !!document.activeElement.closest('[id="settings-Webhook"]')), 'Tab leaves the section');
   });
+
+  await step('status names in Settings can be read and edited on a phone', async () => {
+    const p = await api('POST', '/projects', { name: 'Statuses', key: 'STA' });
+    const long = 'Waiting for the customer reply';
+    assert.equal(long.length, 30);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visit(['statuses', `#/p/${p.id}/settings`, '.section-links']);
+    const name = page.getByLabel(/^Name of /).first();
+    await name.fill(long);
+    await name.press('Enter');
+    const renamed = page.getByLabel(`Name of ${long}`);
+    await renamed.waitFor({ timeout: 3000 });
+    const narrow = await page.getByLabel(/^Name of /).evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth || el.clientWidth < 200).map((el) => `${el.value}: ${el.clientWidth} px`));
+    assert.deepEqual(narrow, []);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert(wide <= 390, `content is ${wide} px wide`);
+    await page.getByLabel(`Category of ${long}`).selectOption('in_progress');
+    const names = () => page.getByLabel(/^Name of /).evaluateAll((all) => all.map((el) => el.value));
+    const [first, second] = await names();
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: `Reorder ${first}` }).focus();
+    for (const key of ['Space', 'ArrowDown', 'Space']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(300);
+    }
+    await page.waitForLoadState('networkidle');
+    assert.deepEqual((await names()).slice(0, 2), [second, first]);
+    await page.screenshot({ path: path.join(outDir, 'statuses-phone.png') });
+    const { statuses: saved } = await (await fetch(`${base}/api/projects/${p.id}/board`)).json();
+    assert.equal(saved.find((s) => s.name === long).category, 'in_progress');
+  });
 }

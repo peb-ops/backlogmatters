@@ -2554,3 +2554,16 @@ li.dragging .row {
 .settings-section > .card {
   margin-bottom: 0;
 }
+
+/* On a phone the name of a status has a line of its own, next to the handle. */
+@media (max-width: 700px) {
+  .settings-section li:has(> .handle) {
+    flex-wrap: wrap;
+  }
+  .settings-section li:has(> .handle) > .title {
+    flex-basis: calc(100% - 60px);
+  }
+  .settings-section li > .status-count {
+    margin-left: auto;
+  }
+}
