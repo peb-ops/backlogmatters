@@ -6,7 +6,7 @@ Local-first backlog management for small teams: plan the work in a ranked backlo
 - **Prioritization:** drag-to-rank, plus a suggested order from MoSCoW (Must, Should, Could, Won't), urgency (which rises as a due date
   approaches) and T-shirt size. Nobody types numbers; sizes stand for points underneath.
 - **Priority map:** drag items on a priority-by-size grid to see quick wins and big bets.
-- **Planning:** releases or sprints with capacity against estimated points, and a warning when must-haves exceed 60% of capacity.
+- **Planning:** drag items into releases or sprints with capacity against estimated points, and a warning when must-haves exceed 60% of capacity.
 - **Dependencies:** blocked-by links, with warnings when rank or release order contradicts them.
 - **Grooming health:** flags unestimated, stale, duplicate and incomplete items.
 - **Boards:** see below.
@@ -19,7 +19,7 @@ Local-first backlog management for small teams: plan the work in a ranked backlo
 
 ## Boards
 
-The **Board** tab runs the work the backlog plans.
+The **Board** page runs the work the backlog plans.
 
 - **Workflow:** each project has its own statuses (Settings → Workflow), each in a to-do, in-progress or done category.
 - **Scrum and Kanban boards:** several per project. Columns map to one or more statuses, with optional WIP limits. Dragging a
@@ -27,7 +27,7 @@ The **Board** tab runs the work the backlog plans.
 - **Stories column:** always first, showing how many tasks of each story are done. The other columns hold tasks and bugs.
 - **Sprints:** a Scrum board shows the active sprint (a release you start), with Start sprint, Complete sprint (unfinished items
   move to the next planned release or the backlog) and a burndown chart. Completed sprints keep their burndown on the Plan page.
-- **Kanban:** Clear done hides finished cards from that board; they stay in the backlog.
+- **Kanban:** Board options → Clear done hides finished cards from that board; they stay in the backlog.
 - **Filters and rows:** a saved filter per board (type, epic, assignee, label, MoSCoW), quick filters (search, only mine,
   only bugs), and rows that arrange themselves:
   each story has its tasks beside it, grouped per epic if the project has epics. Rows fold; finished work starts folded.
