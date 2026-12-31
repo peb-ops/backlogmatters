@@ -740,7 +740,8 @@ a.card.project h2 {
 
 .menu-list {
   position: absolute;
-  z-index: 2;
+  /* Above the headings of the board, which stay in view. */
+  z-index: 10;
   top: calc(100% + 4px);
   right: 0;
   width: 290px;
@@ -749,6 +750,14 @@ a.card.project h2 {
   border-radius: var(--radius-m);
   background: var(--surface);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+}
+
+/* Beside the sidebar there is only room to the right. */
+.toolbar .menu-list {
+  left: 0;
+  right: auto;
+  width: max-content;
+  min-width: 0;
 }
 
 .menu-list button {
@@ -2118,7 +2127,6 @@ button.pressed {
 }
 
 .bell .menu-list {
-  z-index: 10;
   width: 340px;
   max-height: 60vh;
   overflow-y: auto;

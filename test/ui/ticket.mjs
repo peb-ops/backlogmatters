@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import { drag } from './harness.mjs';
+import { boardOption, drag } from './harness.mjs';
 
 export async function ticket({ page, base, step }) {
   const modal = page.locator('.modal');
@@ -362,7 +362,7 @@ export async function ticket({ page, base, step }) {
   const openDone = (row) => cell(`Done, ${row}`).getByRole('button', { name: / finished$/ }).click();
   const cardTitles = async (within) => (await within.locator('.card-title').allInnerTexts()).sort().join();
   const configure = async (change) => {
-    await page.getByRole('button', { name: 'Configure board' }).click();
+    await boardOption(page, 'Configure board');
     await change();
     await modal.getByRole('button', { name: 'Save' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
@@ -424,7 +424,7 @@ export async function ticket({ page, base, step }) {
       message = d.message();
       d.accept();
     });
-    await page.getByRole('button', { name: 'Clear done' }).click();
+    await boardOption(page, 'Clear done');
     await bar('Travel').waitFor({ state: 'detached', timeout: 3000 });
     assert.match(message, /^Hide 3 done items/);
     assert.equal(await cardTitles(all), 'Empty idea,Loose bug');
@@ -434,7 +434,7 @@ export async function ticket({ page, base, step }) {
     await api('PATCH', `/items/${task.id}`, { releaseId: release.id });
     assert.equal((await api('GET', `/items/${story.id}`)).releaseId, null);
     await showBoard();
-    await page.getByRole('button', { name: 'New board' }).click();
+    await boardOption(page, 'New board');
     await modal.getByLabel('Name').fill('Sprints');
     await modal.getByLabel(/^Scrum/).check();
     await modal.getByRole('button', { name: 'Create' }).click();
@@ -466,7 +466,7 @@ export async function ticket({ page, base, step }) {
     await tab('Epics');
     await page.getByText('0 of 0 pt').waitFor({ timeout: 3000 });
     await tab('Board');
-    await page.getByRole('button', { name: 'New board' }).click();
+    await boardOption(page, 'New board');
     await modal.getByLabel('Name').fill('Sprints');
     await modal.getByLabel(/^Scrum/).check();
     await modal.getByRole('button', { name: 'Create' }).click();
@@ -755,7 +755,7 @@ export async function ticket({ page, base, step }) {
 
     const release = await api('POST', `/projects/${id}/releases`, { name: 'Week 1', status: 'active' });
     await showBoard();
-    await page.getByRole('button', { name: 'New board' }).click();
+    await boardOption(page, 'New board');
     await modal.getByLabel('Name').fill('Sprints');
     await modal.getByLabel(/^Scrum/).check();
     await modal.getByRole('button', { name: 'Create' }).click();

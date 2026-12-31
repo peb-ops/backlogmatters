@@ -189,9 +189,9 @@ export async function accounts({ page, base, step }) {
     await page.locator('.sidebar a', { hasText: 'Board' }).click();
     const card = page.locator('.card-item', { hasText: 'Part one' });
     await card.waitFor({ timeout: 3000 });
-    assert(!(await page.getByRole('button', { name: 'Clear done' }).count()), 'viewer sees Clear done');
+    assert(!(await page.getByRole('button', { name: 'Board options' }).count()), 'viewer sees Board options');
     assert((await card.getAttribute('aria-disabled')) === 'true', 'viewer can drag cards');
-    for (const name of ['New board', 'Configure board']) assert(!(await page.getByRole('button', { name }).count()), `viewer sees ${name}`);
+    for (const name of ['New board', 'Add a story']) assert(!(await page.getByRole('button', { name }).count()), `viewer sees ${name}`);
   });
 
   await step(

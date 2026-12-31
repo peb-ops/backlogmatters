@@ -1,7 +1,7 @@
 // Every screen with accounts off (the default): projects, backlog, item dialog, map, plan, epics, health, settings.
 import fs from 'node:fs';
 import path from 'node:path';
-import { assert, drag } from './harness.mjs';
+import { boardOption, assert, drag } from './harness.mjs';
 
 export async function singleUser({ page, base, step, outDir }) {
   const tab = (name) => page.locator('.sidebar a', { hasText: name }).click();
@@ -310,7 +310,7 @@ export async function singleUser({ page, base, step, outDir }) {
   });
 
   await step('board: a saved filter (Task and label Frontend) survives a reload', async () => {
-    await page.getByRole('button', { name: 'Configure board' }).click();
+    await boardOption(page, 'Configure board');
     await modal.getByLabel('Type: Task').check();
     await modal.getByLabel('Label: Frontend').check();
     await modal.getByRole('button', { name: 'Save' }).click();
@@ -321,7 +321,7 @@ export async function singleUser({ page, base, step, outDir }) {
     assert(titles.join() === 'Wishlist', `filtered cards: ${titles.join()}`);
     // Counts follow what is shown.
     assert((await column('Backlog').locator('header .num').innerText()).trim() === '1', 'column count ignores the filter');
-    await page.getByRole('button', { name: 'Configure board' }).click();
+    await boardOption(page, 'Configure board');
     await modal.getByLabel('Type: Task').uncheck();
     await modal.getByLabel('Label: Frontend').uncheck();
     await modal.getByRole('button', { name: 'Save' }).click();
@@ -351,14 +351,14 @@ export async function singleUser({ page, base, step, outDir }) {
     'board: create a board, add a column with a WIP limit, delete the board',
     async () => {
       // A Kanban board, so the columns show without a sprint; a Scrum board would show "No active sprint" here.
-      await page.getByRole('button', { name: 'New board' }).click();
+      await boardOption(page, 'New board');
       await modal.getByLabel('Name').fill('Sprint');
       await modal.getByRole('button', { name: 'Create' }).click();
       await modal.waitFor({ state: 'detached', timeout: 3000 });
       assert((await page.getByLabel('Board').locator('option:checked').innerText()) === 'Sprint', 'new board not selected');
 
       // Turn the per-status columns into To do / In progress / Done, like the Scrum template.
-      await page.getByRole('button', { name: 'Configure board' }).click();
+      await boardOption(page, 'Configure board');
       const rowsIn = modal.locator('.config-column');
       await rowsIn.nth(0).getByLabel('Column name').fill('To do');
       await rowsIn.nth(1).getByLabel('Ready to start', { exact: true }).uncheck();
@@ -369,7 +369,7 @@ export async function singleUser({ page, base, step, outDir }) {
       const headers = await page.locator('.kanban-column header span:first-child').allInnerTexts();
       assert(headers.join() === 'Stories,To do,In progress,Done', `columns: ${headers.join()}`);
 
-      await page.getByRole('button', { name: 'Configure board' }).click();
+      await boardOption(page, 'Configure board');
       await modal.getByRole('button', { name: 'Add column' }).click();
       await modal.getByRole('button', { name: 'Save' }).click();
       const error = await modal.locator('.error').innerText({ timeout: 3000 });
@@ -388,7 +388,7 @@ export async function singleUser({ page, base, step, outDir }) {
       assert(/^\d+ \/ 1 over limit$/.test((await overLimit.innerText()).trim()), 'To do column not shown over its limit');
 
       // Reorder columns in the dialog with the keyboard: move Waiting up one place.
-      await page.getByRole('button', { name: 'Configure board' }).click();
+      await boardOption(page, 'Configure board');
       await modal.getByRole('button', { name: 'Reorder Waiting' }).focus();
       for (const key of ['Space', 'ArrowUp', 'Space']) {
         await page.keyboard.press(key);
@@ -405,12 +405,14 @@ export async function singleUser({ page, base, step, outDir }) {
       assert(await inColumn('Done').locator('.card-item').count(), 'no done cards to clear');
       let message = '';
       page.once('dialog', (d) => (message = d.message()));
-      await page.getByRole('button', { name: 'Clear done' }).click();
+      await boardOption(page, 'Clear done');
       await inColumn('Done').locator('.card-item').first().waitFor({ state: 'detached', timeout: 3000 });
       assert(/^Hide \d+ done items? from this board\? They stay in the backlog\.$/.test(message), `confirm text: ${message}`);
-      assert(await page.getByRole('button', { name: 'Clear done' }).isDisabled(), 'Clear done still enabled with nothing to clear');
+      await page.getByRole('button', { name: 'Board options' }).click();
+      assert((await page.getByRole('menuitem').allInnerTexts()).join() === 'New board,Configure board', 'Clear done still offered with nothing to clear');
+      await page.keyboard.press('Escape');
 
-      await page.getByRole('button', { name: 'Configure board' }).click();
+      await boardOption(page, 'Configure board');
       await modal.getByRole('button', { name: 'Delete board' }).click();
       await modal.waitFor({ state: 'detached', timeout: 3000 });
       assert((await page.getByLabel('Board').locator('option:checked').innerText()) === 'Kanban', 'did not fall back to Kanban');
@@ -492,13 +494,15 @@ export async function singleUser({ page, base, step, outDir }) {
 
   await step('board: start and complete a sprint on a Scrum board', async () => {
     await tab('Board');
-    await page.getByRole('button', { name: 'New board' }).click();
+    await boardOption(page, 'New board');
     await modal.getByLabel('Name').fill('Team sprint');
     await modal.getByLabel(/^Scrum/).check();
     await modal.getByRole('button', { name: 'Create' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
     await page.getByText('No active sprint.').waitFor({ timeout: 3000 });
-    assert(!(await page.getByRole('button', { name: 'Clear done' }).count()), 'Clear done shown on a Scrum board');
+    await page.getByRole('button', { name: 'Board options' }).click();
+    assert((await page.getByRole('menuitem').allInnerTexts()).join() === 'New board,Configure board', 'Clear done shown on a Scrum board');
+    await page.keyboard.press('Escape');
     await page.getByLabel('Release to start').selectOption({ label: 'Release 1' });
     await page.getByRole('button', { name: 'Start sprint' }).click();
     const bar = page.locator('.sprint-bar');
@@ -534,7 +538,7 @@ export async function singleUser({ page, base, step, outDir }) {
     assert(/^0 of 11 points remaining, 3 days left$/.test(summary), `burndown label: ${summary}`);
     await page.keyboard.press('Escape');
     await tab('Board');
-    await page.getByRole('button', { name: 'Configure board' }).click();
+    await boardOption(page, 'Configure board');
     await modal.getByRole('button', { name: 'Delete board' }).click();
     await modal.waitFor({ state: 'detached', timeout: 3000 });
     assert(!(await toast()), `error: ${await toast()}`);

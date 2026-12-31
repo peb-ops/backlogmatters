@@ -21,7 +21,7 @@ import { buildLanes, columnKind, groupByColumn, laneKey, matchesFilter, moveInRa
 import type { BoardColumn, Item } from '../../../shared/types';
 import { api } from '../api';
 import { recall, remember, type ProjectCtx } from '../board';
-import { Avatar, Chevron, ErrorNote, Field, LabelChips, Modal, MoscowChip, progressText } from '../ui';
+import { Avatar, Chevron, ErrorNote, Field, LabelChips, Menu, Modal, MoscowChip, progressText } from '../ui';
 import { BoardConfig, NewBoard, useSave } from './BoardConfig';
 import { NoSprint, SprintBar } from './Sprint';
 
@@ -194,14 +194,20 @@ export function BoardView({ ctx }: { ctx: ProjectCtx }) {
           ))}
         </select>
       )}
-      {canEdit && <button onClick={() => setDialog('new')}>New board</button>}
-      {canEdit && current && <button onClick={() => setDialog('configure')}>Configure board</button>}
-      {savedFilter && <span className="chip muted">Filtered</span>}
-      {canEdit && current?.kind === 'kanban' && (
-        <button onClick={clearDone} disabled={!toClearCount}>
-          Clear done
-        </button>
+      {canEdit && !current && <button onClick={() => setDialog('new')}>New board</button>}
+      {canEdit && current && (
+        <Menu
+          name="Board options"
+          options={[
+            { label: 'New board', onPick: () => setDialog('new') },
+            { label: 'Configure board', onPick: () => setDialog('configure') },
+            ...(toClearCount ? [{ label: 'Clear done', onPick: clearDone }] : []),
+          ]}
+        >
+          Board options
+        </Menu>
       )}
+      {savedFilter && <span className="chip muted">Filtered</span>}
       {current && (
         <>
           <span className="spacer" />

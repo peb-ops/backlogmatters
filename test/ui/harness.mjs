@@ -121,3 +121,9 @@ export async function drag(page, source, target) {
 export function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
+
+/** Picks one of New board, Configure board and Clear done. */
+export async function boardOption(page, name) {
+  await page.getByRole('button', { name: 'Board options' }).click();
+  await page.getByRole('menuitem', { name }).click();
+}

@@ -525,4 +525,55 @@ export async function design({ page, base, step, outDir }) {
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
   });
+
+  await step('board options work by mouse and keyboard', async () => {
+    const p = await api('POST', '/projects', { name: 'Options', key: 'OPT' });
+    const get = async () => (await fetch(`${base}/api/projects/${p.id}/board`)).json();
+    const { statuses: all } = await get();
+    await api('POST', `/projects/${p.id}/items`, { title: 'Ready', type: 'story', statusId: all.find((s) => s.category === 'done').id });
+    const options = page.getByRole('button', { name: 'Board options' });
+    const items = page.getByRole('menuitem');
+    const dialog = page.getByRole('dialog');
+    const target = ['options', `#/p/${p.id}/board`, '.toolbar'];
+    await page.setViewportSize({ width: 390, height: 900 });
+    await visit(target);
+    await options.click();
+    assert.deepEqual(await items.allInnerTexts(), ['New board', 'Configure board', 'Clear done']);
+    const box = await page.locator('.toolbar .menu-list').boundingBox();
+    assert(box.x >= 0 && box.x + box.width <= 390, 'the menu runs off the phone');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1366, height: 900 });
+    for (const [i, name] of ['New board', 'Configure board'].entries()) {
+      await options.click();
+      if (i === 0) await page.screenshot({ path: path.join(outDir, 'board-options.png') });
+      await items.nth(i).click();
+      await page.getByRole('dialog', { name }).waitFor({ timeout: 3000 });
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      await options.press('Enter');
+      await items.first().waitFor();
+      for (let n = 0; n < i; n++) await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await page.getByRole('dialog', { name }).waitFor({ timeout: 3000 });
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+    }
+    await options.press('Enter');
+    await items.first().waitFor();
+    page.once('dialog', (d) => d.accept());
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.waitForLoadState('networkidle');
+    await options.click();
+    await items.nth(2).waitFor({ state: 'detached', timeout: 3000 });
+    await page.keyboard.press('Escape');
+
+    for (const b of (await get()).boards) {
+      const res = await fetch(`${base}/api/projects/${p.id}/boards/${b.id}`, { method: 'DELETE', headers: { 'X-Requested-With': 'bm' } });
+      assert(res.ok, `deleting the board gave ${res.status}`);
+    }
+    await visit(target);
+    await page.getByRole('button', { name: 'New board' }).click();
+    await page.getByRole('dialog', { name: 'New board' }).waitFor({ timeout: 3000 });
+  });
 }
